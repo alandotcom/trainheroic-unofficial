@@ -1,5 +1,15 @@
 # @trainheroic-unofficial/js
 
+## 4.3.2
+
+### Patch Changes
+
+- dcb63fe: `copySession` no longer reports TrainHeroic's HTTP 401 for a copy target the coach cannot write to the client's `onHttpError` hook. The client still re-logs in once before treating the 401 as final, `copySession` still throws the error that explains the cause, and other HTTP failures are still reported.
+- a6e7ff4: `workout_build`, `buildSession`, and `workoutSpecSchema` now reject an empty `blocks` list before any request is sent. TrainHeroic answered that case with HTTP 400 only after creating the session, which left an empty draft on the calendar. The new `workoutBlocksSchema` export (with its `WorkoutBlocks` type) holds the rule.
+- Updated dependencies [a6e7ff4]
+- Updated dependencies [716af9b]
+  - @trainheroic-unofficial/dto@4.3.2
+
 ## 4.3.1
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @trainheroic-unofficial/core
 
+## 4.3.2
+
+### Patch Changes
+
+- a6e7ff4: `workout_build`, `buildSession`, and `workoutSpecSchema` now reject an empty `blocks` list before any request is sent. TrainHeroic answered that case with HTTP 400 only after creating the session, which left an empty draft on the calendar. The new `workoutBlocksSchema` export (with its `WorkoutBlocks` type) holds the rule.
+- 716af9b: Program ids passed to `workout_build`, `workout_read`, `workout_publish`, `session_remove`, and `session_copy` must now be positive integers. TrainHeroic answers a calendar read for program 0 with HTTP 500, and the input check now rejects that id before any request, with a message that says where a valid program id comes from. The new dto export `programIdArgSchema` holds the rule. The CLI's `coach workout build`, `coach workout read`, `coach workout remove`, and `coach session-copy` reject a program id below 1 the same way.
+- Updated dependencies [dcb63fe]
+- Updated dependencies [a6e7ff4]
+- Updated dependencies [716af9b]
+  - @trainheroic-unofficial/js@4.3.2
+  - @trainheroic-unofficial/dto@4.3.2
+
 ## 4.3.1
 
 ### Patch Changes
