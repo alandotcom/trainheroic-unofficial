@@ -374,6 +374,10 @@ export async function copySession(
       // sends an explicit null for date-based copies; omitting it makes TrainHeroic return 500.
       toTimelineDate: null,
     },
+    // A 401 that survives the client's re-login is TrainHeroic refusing the copy target (a
+    // calendar this coach cannot write to). calendarWriteError explains that to the caller, so
+    // the 401 stays out of HTTP error telemetry. Other failures are still reported.
+    expectedStatuses: [401],
   });
   if (!res.ok) {
     const detail = typeof res.data === "string" ? res.data : JSON.stringify(res.data);

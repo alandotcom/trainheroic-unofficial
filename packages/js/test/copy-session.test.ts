@@ -48,4 +48,32 @@ describe("copySession", () => {
       toTimelineDate: null,
     });
   });
+
+  it("keeps a 401 that survives re-login out of HTTP error telemetry", async () => {
+    const onHttpError = vi.fn();
+    const transport = vi.fn(async (url: string) =>
+      url.endsWith("/auth") ? json({ id: 1, session_id: "s2" }) : json({ error: "denied" }, 401),
+    );
+    const client = new TrainHeroicClient("a@b.com", "pw", "s1", { onHttpError, transport });
+
+    await expect(
+      copySession(client, { toProgramId: 1, pwId: 2, toDate: "2026-9-12" }),
+    ).rejects.toThrow(/HTTP 401.*not a coach-writable calendar/u);
+    // The client still re-logs in once before treating the 401 as final.
+    expect(transport.mock.calls.filter(([url]) => url.endsWith("/auth"))).toHaveLength(1);
+    expect(onHttpError).not.toHaveBeenCalled();
+  });
+
+  it("still reports other HTTP failures to HTTP error telemetry", async () => {
+    const onHttpError = vi.fn();
+    const client = new TrainHeroicClient("a@b.com", "pw", "s1", {
+      onHttpError,
+      transport: vi.fn(async () => json({ message: "Server Error" }, 500)),
+    });
+
+    await expect(
+      copySession(client, { toProgramId: 1, pwId: 2, toDate: "2026-9-12" }),
+    ).rejects.toThrow(/HTTP 500/u);
+    expect(onHttpError).toHaveBeenCalledOnce();
+  });
 });
