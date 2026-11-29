@@ -36,6 +36,7 @@ import {
   errorResult,
   idParam,
   jsonResult,
+  programIdParam,
   READ,
   toId,
 } from "../context";
@@ -66,7 +67,7 @@ function registerBuild(server: McpServer, ctx: ToolContext): void {
         "blocks and require confirmation (elicitation, or confirm:true). Review, then " +
         "workout_publish.",
       inputSchema: {
-        programId: z.number().optional(),
+        programId: programIdParam.optional(),
         athleteId: idParam.optional(),
         date: z.string().optional(),
         timelineDay: z.number().optional(),
@@ -133,7 +134,7 @@ function registerReadPublish(server: McpServer, ctx: ToolContext): void {
     {
       title: "Read a built session",
       description: "Read-back a session by programId, date (YYYY-M-D), and programWorkout id.",
-      inputSchema: { programId: z.number(), date: z.string(), pwId: z.number() },
+      inputSchema: { programId: programIdParam, date: z.string(), pwId: z.number() },
       outputSchema: toolOutputSchema(workoutReadOutputSchema),
       annotations: READ,
     },
@@ -151,7 +152,7 @@ function registerReadPublish(server: McpServer, ctx: ToolContext): void {
         "Publish a built session — ATHLETE-FACING and immediate. Requires confirmation " +
         "(elicitation, or confirm:true).",
       inputSchema: {
-        programId: z.number(),
+        programId: programIdParam,
         date: z.string(),
         pwId: z.number(),
         confirm: z.boolean().optional(),
@@ -191,7 +192,7 @@ function registerLifecycle(server: McpServer, ctx: ToolContext): void {
         "Delete a session from the live calendar (also the way to replace a date: remove then " +
         "build). Hard to undo. Requires confirmation (elicitation, or confirm:true).",
       inputSchema: {
-        programId: z.number(),
+        programId: programIdParam,
         pwId: z.number(),
         confirm: z.boolean().optional(),
       },
@@ -243,7 +244,7 @@ function registerLifecycle(server: McpServer, ctx: ToolContext): void {
         "toDate is YYYY-M-D. Creates a new session; review and publish it separately. " +
         "toProgramId may be a team group_program or an athlete calendar program id " +
         "(from /v5/calendars/athletes/{athleteId}?year=&month= / workout_build athleteId).",
-      inputSchema: { toProgramId: z.number(), pwId: z.number(), toDate: z.string() },
+      inputSchema: { toProgramId: programIdParam, pwId: z.number(), toDate: z.string() },
       outputSchema: opaqueOutputSchema,
       annotations: ADDITIVE,
     },

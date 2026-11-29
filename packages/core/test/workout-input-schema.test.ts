@@ -80,4 +80,33 @@ describe("workout tool input checks", () => {
     expect(resultText(result)).toMatch(/at least one block/iu);
     expect(request).not.toHaveBeenCalled();
   });
+
+  const block = { title: "A", exercises: [{ id: 1, reps: 5, primaryUnit: "reps" }] };
+  it.each([
+    ["workout_build", { programId: 0, date: "2026-11-23", blocks: [block] }],
+    ["workout_read", { programId: 0, date: "2026-11-23", pwId: 2 }],
+    ["workout_publish", { programId: 0, date: "2026-11-23", pwId: 2, confirm: true }],
+    ["session_remove", { programId: 0, pwId: 2, confirm: true }],
+    ["session_copy", { toProgramId: 0, pwId: 2, toDate: "2026-11-23" }],
+  ])("%s rejects program id 0 before any request", async (name, args) => {
+    const { result, request } = await callWorkoutTool(name, args);
+
+    expect(result?.isError).toBe(true);
+    expect(resultText(result)).toMatch(/program id is a positive integer.*list_teams/iu);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("workout_read passes a positive program id through to TrainHeroic", async () => {
+    const { request } = await callWorkoutTool("workout_read", {
+      programId: 5224437,
+      date: "2026-11-23",
+      pwId: 2,
+    });
+
+    expect(request).toHaveBeenCalledWith(
+      "GET",
+      "/1.0/coach/programs/edit/5224437/2026/11/23",
+      undefined,
+    );
+  });
 });
