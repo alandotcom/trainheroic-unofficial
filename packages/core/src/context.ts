@@ -1,5 +1,5 @@
 import type { CallToolResult, InputRequiredResult } from "@modelcontextprotocol/server";
-import { idArgSchema } from "@trainheroic-unofficial/dto";
+import { idArgSchema, programIdArgSchema } from "@trainheroic-unofficial/dto";
 import type { ExerciseIndex } from "@trainheroic-unofficial/js";
 import type { ClientResult, RequestOptions, TrainHeroicClient } from "@trainheroic-unofficial/js";
 
@@ -8,6 +8,9 @@ export type ToolHandlerResult = CallToolResult | InputRequiredResult;
 
 /** A tool argument that accepts a numeric id as a number or a string of digits. */
 export const idParam = idArgSchema;
+
+/** A tool argument that holds a TrainHeroic program id (a positive integer). */
+export const programIdParam = programIdArgSchema;
 
 export function toId(value: string | number): number {
   return typeof value === "number" ? value : Number(value);

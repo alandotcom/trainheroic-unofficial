@@ -275,6 +275,11 @@ function toInt(value: string, label: string): number {
   return parseIntArg(value, label);
 }
 
+/** A TrainHeroic program id: a positive integer. TrainHeroic answers HTTP 500 for program 0. */
+function toProgramId(value: string, label: string): number {
+  return parseCountArg(value, label);
+}
+
 /** A --limit style count: a positive integer, so 0 / negatives fail instead of emptying or
  * tail-slicing the result. Matches the MCP tools' `positive()` limit schemas. */
 function toCount(value: string, label: string): number {
@@ -432,7 +437,7 @@ async function cmdWorkoutBuild(client: TrainHeroicClient, a: string[]): Promise<
   let programId: number;
   try {
     programId = await resolveBuildProgramId(client, {
-      ...(programRaw !== undefined ? { programId: toInt(programRaw, "--program") } : {}),
+      ...(programRaw !== undefined ? { programId: toProgramId(programRaw, "--program") } : {}),
       ...(athleteRaw !== undefined ? { athleteId: toInt(athleteRaw, "--athlete") } : {}),
       ...(values.date !== undefined ? { date: values.date as string } : {}),
     });
@@ -477,7 +482,7 @@ async function cmdWorkout(client: TrainHeroicClient, rest: string[]): Promise<vo
         date: { type: "string" },
         pw: { type: "string" },
       });
-      const programId = toInt(
+      const programId = toProgramId(
         need(
           values.program as string | undefined,
           "coach workout read --program <id> --date Y-M-D --pw <id>",
@@ -515,7 +520,7 @@ async function cmdWorkout(client: TrainHeroicClient, rest: string[]): Promise<vo
         pw: { type: "string" },
         yes: { type: "boolean" },
       });
-      const programId = toInt(
+      const programId = toProgramId(
         need(
           values.program as string | undefined,
           "coach workout remove --program <id> --pw <id> --yes",
@@ -1520,13 +1525,13 @@ async function cmdCoachSessionCopy(client: TrainHeroicClient, a: string[]): Prom
     pw: { type: "string" },
     "to-date": { type: "string" },
   });
-  const toProgramId = toInt(
+  const toProgram = toProgramId(
     need(values["to-program"] as string | undefined, usage),
     "--to-program",
   );
   const pwId = toInt(need(values.pw as string | undefined, usage), "--pw");
   const toDate = need(values["to-date"] as string | undefined, usage);
-  return out(await copySession(client, { toProgramId, pwId, toDate }));
+  return out(await copySession(client, { toProgramId: toProgram, pwId, toDate }));
 }
 
 async function cmdCoachSessionUnpublish(client: TrainHeroicClient, a: string[]): Promise<void> {
