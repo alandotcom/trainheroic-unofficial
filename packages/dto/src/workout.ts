@@ -109,9 +109,24 @@ export const blockSpecSchema = z
   });
 export type BlockSpec = z.infer<typeof blockSpecSchema>;
 
+/**
+ * The blocks of a session build, at least one. TrainHeroic answers an empty block list with
+ * HTTP 400 "Invalid data" only after the session itself has been created, which leaves an empty
+ * draft behind, so the empty list is rejected before any write.
+ */
+export const workoutBlocksSchema = z
+  .array(blockSpecSchema)
+  .min(
+    1,
+    "A session needs at least one block. Each block needs at least one exercise, or its own " +
+      "block instruction text (a text-only Circuit block). The session-level instruction does " +
+      "not count as a block.",
+  );
+export type WorkoutBlocks = z.infer<typeof workoutBlocksSchema>;
+
 /** A full session spec: the blocks plus an optional session note (Coach Instructions). */
 export const workoutSpecSchema = z.object({
-  blocks: z.array(blockSpecSchema),
+  blocks: workoutBlocksSchema,
   instruction: z.string().optional(),
 });
 export type WorkoutSpec = z.infer<typeof workoutSpecSchema>;

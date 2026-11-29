@@ -63,6 +63,10 @@ describe("workout schemas", () => {
     expect(spec.blocks).toHaveLength(1);
   });
 
+  it("rejects a workout spec with no blocks", () => {
+    expect(() => workoutSpecSchema.parse({ blocks: [] })).toThrow(/at least one block/iu);
+  });
+
   it("rejects unknown leaderboard object keys loosely (accepts object form)", () => {
     const block = blockSpecSchema.parse({
       title: "A",
