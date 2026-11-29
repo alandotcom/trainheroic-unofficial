@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
   type BlockSpec,
-  blockSpecSchema,
+  workoutBlocksSchema,
   opaqueOutputSchema,
   parseWorkoutDate,
   removedSessionOutputSchema,
@@ -70,7 +70,7 @@ function registerBuild(server: McpServer, ctx: ToolContext): void {
         athleteId: idParam.optional(),
         date: z.string().optional(),
         timelineDay: z.number().optional(),
-        blocks: z.array(blockSpecSchema),
+        blocks: workoutBlocksSchema,
         instruction: z.string().optional(),
         confirm: z.boolean().optional(),
       },

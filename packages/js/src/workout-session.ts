@@ -3,7 +3,7 @@
 
 import {
   type BlockSpec,
-  blockSpecSchema,
+  workoutBlocksSchema,
   type Advisory,
   programsEditResponseSchema,
   type ReadBlock,
@@ -12,7 +12,6 @@ import {
   sessionCreateResponseSchema,
   type WorkoutDate,
 } from "@trainheroic-unofficial/dto";
-import { z } from "zod";
 import type { TrainHeroicClient } from "./client";
 import {
   coerceInt,
@@ -198,8 +197,10 @@ export async function buildSession(
   client: TrainHeroicClient,
   opts: BuildOptions,
 ): Promise<{ pwId: number; workoutId: number; advisories: Advisory }> {
-  // dto schema is the single empty-block / Circuit invariant (SDK callers may bypass MCP zod).
-  const validatedBlocks = z.array(blockSpecSchema).parse(opts.blocks);
+  // The dto schema requires at least one block, and requires a block with no exercises to carry
+  // block instruction text (a Circuit block). SDK callers skip the MCP tool's input check, so
+  // the blocks are validated here before any write.
+  const validatedBlocks = workoutBlocksSchema.parse(opts.blocks);
   const splitSummary = setSplitSummary(validatedBlocks);
   if (splitSummary !== null && opts.confirmSetSplit !== true) {
     throw new Error(`${splitSummary} Set confirmSetSplit:true to allow this change.`);

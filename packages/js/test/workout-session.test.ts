@@ -550,6 +550,20 @@ describe("buildSession", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("rejects an empty block list before creating the session", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      buildSession(new TrainHeroicClient("a@b.com", "pw"), {
+        programId: 5,
+        index,
+        timelineDay: 5,
+        blocks: [],
+      }),
+    ).rejects.toThrow(/at least one block/iu);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("hints at athlete calendar resolution when createWorkoutForDay returns HTTP 500", async () => {
     vi.stubGlobal(
       "fetch",
