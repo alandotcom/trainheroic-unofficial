@@ -1,5 +1,13 @@
 # @trainheroic-unofficial/js
 
+## 4.3.3
+
+### Patch Changes
+
+- 950f881: `TrainHeroicHttpError.requestBody` now describes an array of row objects, such as a `saveWorkoutSetExercises` payload, with one line for each of the first ten rows. A line holds the exercise id, order, and set count, the documented param types, whether the row carries an `id`, how many set slots are filled and how many are not plain numbers, the longest slot value, and the length of the title and instruction. It never contains the title, instruction, or slot text. Before this change, an array body was reported only by its length, so a rejected exercise save could not be traced to the row that caused it.
+- def471c: `buildSession` (and the `workout_build` tool) now removes the draft session it created when a later save fails, so a failed build leaves nothing on the calendar and building the same day again does not create a duplicate. When an exercise save fails, the error names the block position, title, and exercises it was saving. If removing the draft also fails, the error gives the program id and session id to pass to `session_remove`.
+- @trainheroic-unofficial/dto@4.3.3
+
 ## 4.3.2
 
 ### Patch Changes
