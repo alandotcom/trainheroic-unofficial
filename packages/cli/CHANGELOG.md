@@ -1,5 +1,14 @@
 # @trainheroic-unofficial/cli
 
+## 4.3.3
+
+### Patch Changes
+
+- Updated dependencies [950f881]
+- Updated dependencies [def471c]
+  - @trainheroic-unofficial/js@4.3.3
+  - @trainheroic-unofficial/dto@4.3.3
+
 ## 4.3.2
 
 ### Patch Changes
