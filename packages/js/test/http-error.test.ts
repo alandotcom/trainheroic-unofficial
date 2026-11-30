@@ -167,6 +167,55 @@ describe("notifyHttpError", () => {
     expect(JSON.stringify(error.requestBody)).not.toContain("2026-01-01");
   });
 
+  it("describes exercise-save rows by ids, types, and lengths without their text", () => {
+    const row = {
+      exercise_id: 4521,
+      workout_set_id: 101,
+      title: "Private exercise name",
+      instruction: "Private coaching cue",
+      order: 2,
+      param_1_type: 3,
+      param_2_type: 2,
+      set_num: 3,
+      key: "k::10002",
+      param_1_data_1: "5",
+      param_1_data_2: "AMRAP each side",
+      param_1_data_3: 5,
+      param_1_data_4: "",
+      param_2_data_1: "70",
+      param_2_data_2: "80.5",
+      param_2_data_3: "",
+    };
+    const error = new TrainHeroicHttpError("POST", "https://api.trainheroic.com/test", 500, {
+      requestBody: [row, { ...row, id: 900, exercise_id: 15_551_234_567, param_2_type: 99 }, 7],
+    });
+
+    expect(error.requestBody).toEqual({
+      type: "array",
+      length: 3,
+      rows: [
+        "exercise_id 4521, order 2, set_num 3, param_1_type 3, param_2_type 2, " +
+          "param_1 3 filled (1 non-numeric, longest 15), " +
+          "param_2 2 filled (0 non-numeric, longest 4), title 21 chars, instruction 20 chars",
+        "order 2, set_num 3, has id, param_1_type 3, " +
+          "param_1 3 filled (1 non-numeric, longest 15), " +
+          "param_2 2 filled (0 non-numeric, longest 4), title 21 chars, instruction 20 chars",
+      ],
+    });
+    const serialized = JSON.stringify(error.requestBody);
+    expect(serialized).not.toContain("Private");
+    expect(serialized).not.toContain("AMRAP");
+    expect(serialized).not.toContain("15551234567");
+  });
+
+  it("keeps only the length of an array with no object rows", () => {
+    const error = new TrainHeroicHttpError("POST", "https://api.trainheroic.com/test", 500, {
+      requestBody: [204394, 204395],
+    });
+
+    expect(error.requestBody).toEqual({ type: "array", length: 2 });
+  });
+
   it("redacts common credential field-name variants", () => {
     const error = new TrainHeroicHttpError("GET", "https://api.trainheroic.com/test", 500, {
       responseBody: {
