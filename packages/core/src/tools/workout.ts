@@ -64,8 +64,9 @@ function registerBuild(server: McpServer, ctx: ToolContext): void {
         "(secondaryUnit '%max') or RPE works on a built-in pounds lift and meters work on a " +
         "miles exercise. A unit that conflicts with an explicit param_N_type fails before the " +
         "draft is created. Exercises above 10 sets are split into consecutive same-titled " +
-        "blocks and require confirmation (elicitation, or confirm:true). Review, then " +
-        "workout_publish.",
+        "blocks and require confirmation (elicitation, or confirm:true). If a save fails " +
+        "after the draft is created, the draft is removed and the error names the failing " +
+        "block, so fix that block and build again. Review, then workout_publish.",
       inputSchema: {
         programId: programIdParam.optional(),
         athleteId: idParam.optional(),

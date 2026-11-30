@@ -564,6 +564,109 @@ describe("buildSession", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  // TrainHeroic can reject one block's exercise save with a bare "Server Error" after the
+  // session and its blocks already exist; this backend fails the save for block "B" only.
+  function failingBlockBackend(removeStatus: number) {
+    const removed: unknown[] = [];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/auth")) return json({ id: 1, session_id: "sess" });
+      if (url.includes("/createWorkoutForDay/")) return json({ workout_id: 10, id: 20 });
+      if (url.includes("/saveProgramWorkoutSets")) {
+        return json([
+          { order: 1, id: 101 },
+          { order: 2, id: 102 },
+        ]);
+      }
+      if (url.includes("/saveWorkoutSetExercises")) {
+        const rows = JSON.parse(String(init?.body)) as Array<Record<string, unknown>>;
+        if (rows[0]?.workout_set_id === 102) return json({ message: "Server Error" }, 500);
+        return echoRows(init);
+      }
+      if (url.includes("/removeProgramWorkout")) {
+        removed.push(JSON.parse(String(init?.body)));
+        return json({ success: removeStatus === 200 ? 1 : 0 }, removeStatus);
+      }
+      return json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return { fetchMock, removed };
+  }
+
+  const twoBlocks = [
+    { title: "A", exercises: [{ id: 1, title: "Back Squat", reps: [5], primaryUnit: "reps" }] },
+    {
+      title: "B",
+      exercises: [
+        { id: 2, title: "Nordic Curl", reps: [5], primaryUnit: "reps" },
+        { id: 3, reps: [8], primaryUnit: "reps" },
+      ],
+    },
+  ];
+
+  it("removes the draft and names the block when an exercise save fails", async () => {
+    const { fetchMock, removed } = failingBlockBackend(200);
+
+    const failure = buildSession(new TrainHeroicClient("a@b.com", "pw"), {
+      programId: 5,
+      index,
+      date: [2026, 6, 22],
+      publish: true,
+      instruction: "Warm up first.",
+      blocks: twoBlocks,
+    });
+
+    await expect(failure).rejects.toThrow(
+      /^Saving block 2 "B" \(Nordic Curl \(id 2\), exercise 3\) failed: POST \/2\.0\/coach\/calendar\/saveWorkoutSetExercises failed \(HTTP 500\).*Server Error.*draft session 20 was removed/su,
+    );
+    expect(removed).toEqual([{ programId: 5, pwId: 20 }]);
+    // A failed build neither sets the session note nor publishes.
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls.some((url) => url.includes("/3.0/coach/workout/"))).toBe(false);
+    expect(urls.some((url) => url.includes("/programWorkout/publish"))).toBe(false);
+  });
+
+  it("gives the draft ids for session_remove when removing a failed draft also fails", async () => {
+    failingBlockBackend(500);
+
+    await expect(
+      buildSession(new TrainHeroicClient("a@b.com", "pw"), {
+        programId: 5,
+        index,
+        date: [2026, 6, 22],
+        blocks: twoBlocks,
+      }),
+    ).rejects.toThrow(
+      /draft session 20 is still on program 5, and removing it failed.*session_remove \(programId 5, pwId 20\)/su,
+    );
+  });
+
+  it("removes the draft when the block save fails before any exercise is written", async () => {
+    const removed: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/auth")) return json({ id: 1, session_id: "sess" });
+        if (url.includes("/createWorkoutForDay/")) return json({ workout_id: 10, id: 20 });
+        if (url.includes("/saveProgramWorkoutSets")) return json("Server Error", 500);
+        if (url.includes("/removeProgramWorkout")) {
+          removed.push(JSON.parse(String(init?.body)));
+          return json({ success: 1 });
+        }
+        return json({});
+      }),
+    );
+
+    await expect(
+      buildSession(new TrainHeroicClient("a@b.com", "pw"), {
+        programId: 5,
+        index,
+        date: [2026, 6, 22],
+        blocks: twoBlocks,
+      }),
+    ).rejects.toThrow(/saveProgramWorkoutSets failed \(HTTP 500\).*draft session 20 was removed/su);
+    expect(removed).toEqual([{ programId: 5, pwId: 20 }]);
+  });
+
   it("hints at athlete calendar resolution when createWorkoutForDay returns HTTP 500", async () => {
     vi.stubGlobal(
       "fetch",
