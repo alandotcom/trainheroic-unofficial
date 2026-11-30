@@ -128,7 +128,11 @@ seam to add coordination without changing SDK authentication or response parsing
 `onHttpError` receives a `TrainHeroicHttpError` containing the method, status, host, a bounded
 request-body summary, and sanitized provider response diagnostics. The request summary records
 field names, array lengths, a derived date-span count, and a small allowlist of non-sensitive enum
-values; arbitrary request values are never included. Response diagnostics retain bounded
+values; arbitrary request values are never included. For an array of row objects (such as an
+exercise save), it adds one line for each of the first ten rows. Each line holds the exercise id,
+order, and set count, the documented param types, whether the row carries an `id`, how many set
+slots are filled and how many are not plain numbers, and the length of the title and instruction.
+Response diagnostics retain bounded
 provider error strings, status fields, and boolean success flags. Credential values, email
 addresses, IPv4 addresses, and SSNs are scrubbed from diagnostic strings, and unknown response
 fields are omitted. Paths, query strings, session tokens, and login request and response data

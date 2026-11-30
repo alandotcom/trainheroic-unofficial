@@ -28,8 +28,29 @@ const PARAMETER_TYPES = new Set([0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 18]
 type JsonScalar = boolean | number | string | null;
 type DiagnosticBudget = { nodes: number };
 
+const MAX_REQUEST_ROWS = 10;
+const MAX_REQUEST_ROW_KEYS = 80;
+/** Exercise-row id and count fields, kept only below a bound no phone number or date reaches. */
+const REQUEST_ROW_INTEGER_LIMITS: ReadonlyArray<readonly [string, number]> = [
+  ["exercise_id", 1_000_000_000],
+  ["order", 1_000],
+  ["set_num", 1_000],
+];
+const PARAM_SLOT_KEY = /^param_([12])_data_\d+$/u;
+const NUMERIC_TEXT = /^-?\d+(?:\.\d+)?$/u;
+
 export type RequestBodySummary =
-  | { type: "array"; length: number }
+  | {
+      type: "array";
+      length: number;
+      /**
+       * One line per leading object row, for row-array writes such as
+       * `saveWorkoutSetExercises`. Each line holds TrainHeroic ids, param type enums, counts,
+       * and text lengths, never the text itself. The lines are strings because Sentry flattens
+       * anything nested deeper than three levels in `extra`.
+       */
+      rows?: string[];
+    }
   | {
       type: "object";
       keys: string[];
@@ -94,8 +115,70 @@ function safeRequestValue(key: string, value: unknown): JsonScalar | undefined {
   return undefined;
 }
 
+function boundedInteger(value: unknown, limit: number): number | undefined {
+  const parsed =
+    typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+  return Number.isSafeInteger(parsed) && parsed >= 0 && parsed < limit ? parsed : undefined;
+}
+
+/** How many of one param side's set slots are filled, how many are not plain numbers, and the longest. */
+function slotSummary(values: readonly unknown[]): string {
+  const filled = values
+    .map((value) => (typeof value === "number" ? String(value) : value))
+    .filter((value): value is string => typeof value === "string" && value !== "");
+  const nonNumeric = filled.filter((value) => !NUMERIC_TEXT.test(value.trim())).length;
+  const longest = filled.reduce((max, value) => Math.max(max, value.length), 0);
+  return `${filled.length} filled (${nonNumeric} non-numeric, longest ${longest})`;
+}
+
+/**
+ * Describe one request row without its text: ids and counts under a bound, documented param type
+ * enums, whether it updates an existing row, how its set slots are filled, and the length of its
+ * title and instruction. Returns undefined for a row that is not a plain object.
+ */
+function requestRowSummary(row: unknown): string | undefined {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return undefined;
+  const byKey = new Map(boundedEntries(row as Record<string, unknown>, MAX_REQUEST_ROW_KEYS));
+  const parts: string[] = [];
+  for (const [key, limit] of REQUEST_ROW_INTEGER_LIMITS) {
+    const value = boundedInteger(byKey.get(key), limit);
+    if (value !== undefined) parts.push(`${key} ${value}`);
+  }
+  // An `id` marks a save that updates an existing row rather than inserting one.
+  if (byKey.has("id")) parts.push("has id");
+  for (const key of ["param_1_type", "param_2_type"]) {
+    const value = safeRequestValue(key, byKey.get(key));
+    if (value !== undefined) parts.push(`${key} ${String(value)}`);
+  }
+  const slots: Record<string, unknown[]> = { "1": [], "2": [] };
+  for (const [key, value] of byKey) {
+    const side = PARAM_SLOT_KEY.exec(key)?.[1];
+    if (side !== undefined) slots[side]?.push(value);
+  }
+  for (const side of ["1", "2"]) {
+    const values = slots[side] ?? [];
+    if (values.length > 0) parts.push(`param_${side} ${slotSummary(values)}`);
+  }
+  for (const key of ["title", "instruction"]) {
+    const value = byKey.get(key);
+    if (typeof value === "string") parts.push(`${key} ${value.length} chars`);
+  }
+  return parts.join(", ");
+}
+
 function requestBodySummary(body: unknown): RequestBodySummary {
-  if (Array.isArray(body)) return { type: "array", length: body.length };
+  if (Array.isArray(body)) {
+    // Read elements through their descriptors so an accessor element is never invoked.
+    const rows = Array.from({ length: Math.min(body.length, MAX_REQUEST_ROWS) }, (_, index) => {
+      const descriptor = Object.getOwnPropertyDescriptor(body, index);
+      return descriptor && "value" in descriptor ? descriptor.value : undefined;
+    })
+      .map((row) => requestRowSummary(row))
+      .filter((row): row is string => row !== undefined && row !== "");
+    return rows.length > 0
+      ? { type: "array", length: body.length, rows }
+      : { type: "array", length: body.length };
+  }
   if (body && typeof body === "object") {
     const entries = boundedEntries(body as Record<string, unknown>, MAX_REQUEST_KEYS).sort(
       ([left], [right]) => left.localeCompare(right),
