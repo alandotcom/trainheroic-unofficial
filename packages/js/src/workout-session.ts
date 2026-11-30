@@ -27,6 +27,7 @@ import {
   makeExercise,
   overriddenSlots,
   resolveExerciseUnits,
+  type ResolvedUnits,
   setSplitSummary,
   splitOversizedBlocks,
 } from "./workout-encode";
@@ -137,10 +138,71 @@ async function saveBlockExercises(
       )
       .join(", ");
     throw new Error(
-      `TrainHeroic did not keep the requested units for ${names} on draft session ${pwId}. ` +
-        "Remove the draft or correct those exercises in the coach app.",
+      `TrainHeroic did not keep the requested units for ${names} on draft session ${pwId}.`,
     );
   }
+}
+
+/**
+ * Save one block's exercises and, when that fails, say which block and exercises it was. A
+ * session with many blocks sends one save per block, and TrainHeroic's errors (often a bare
+ * `{"message":"Server Error"}`) do not identify the rejected payload, so the caller needs the
+ * block to know what to change before building again.
+ */
+async function saveBlockOrDescribe(
+  client: TrainHeroicClient,
+  pwId: number,
+  block: { position: number; title: string; saves: readonly ExerciseSave[] },
+): Promise<void> {
+  try {
+    await saveBlockExercises(client, pwId, block.saves);
+  } catch (error) {
+    const exercises = block.saves
+      .map(({ entry }) =>
+        typeof entry.title === "string" && entry.title !== ""
+          ? `${entry.title} (id ${String(entry.exercise_id)})`
+          : `exercise ${String(entry.exercise_id)}`,
+      )
+      .join(", ");
+    const title = block.title === "" ? "" : ` "${block.title}"`;
+    throw new Error(
+      `Saving block ${block.position}${title} (${exercises}) failed: ${errorMessage(error)}`,
+      { cause: error },
+    );
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Remove a draft session whose build failed part way, so a failed `buildSession` leaves nothing
+ * on the calendar and the caller can build the same day again without creating a duplicate.
+ * Returns the error to throw: the build failure, plus whether the draft was removed. When the
+ * removal also fails, the message carries the ids the caller needs to remove the draft itself.
+ */
+async function discardFailedDraft(
+  client: TrainHeroicClient,
+  programId: number,
+  pwId: number,
+  error: unknown,
+): Promise<Error> {
+  const reason = errorMessage(error);
+  try {
+    await removeSession(client, programId, pwId);
+  } catch (removeError) {
+    return new Error(
+      `${reason} The partially built draft session ${pwId} is still on program ${programId}, ` +
+        `and removing it failed: ${errorMessage(removeError)}. Remove it with session_remove ` +
+        `(programId ${programId}, pwId ${pwId}) before building this day again.`,
+      { cause: error },
+    );
+  }
+  return new Error(
+    `${reason} The partially built draft session ${pwId} was removed, so nothing was saved.`,
+    { cause: error },
+  );
 }
 
 /**
@@ -193,6 +255,60 @@ function createPath(opts: BuildOptions): string {
   return `/2.0/coach/calendar/workout/createWorkoutForDay/${opts.programId}/${y}/${m}/${d}/0`;
 }
 
+type DraftParts = {
+  blocks: readonly BlockSpec[];
+  resolved: ResolvedUnits;
+  /** The session-create response, sent back whole when the session note is set. */
+  sess: Record<string, unknown>;
+  workoutId: number;
+  pwId: number;
+};
+
+/** Write the blocks, their exercises, and the session note into a freshly created draft. */
+async function fillDraft(
+  client: TrainHeroicClient,
+  opts: BuildOptions,
+  { blocks, resolved, sess, workoutId, pwId }: DraftParts,
+): Promise<void> {
+  const created = await req<Array<{ order: number; id: number }>>(
+    client,
+    "POST",
+    "/2.0/coach/calendar/saveProgramWorkoutSets",
+    buildBlockPayload(blocks, workoutId),
+  );
+  const byOrder = new Map(created.map((b) => [b.order, b.id]));
+
+  // Build exercise payloads first (global key counter), then submit per non-empty block.
+  // Skip empty payloads: posting [] to saveWorkoutSetExercises makes the API insert a blank
+  // placeholder exercise and can drop the block instruction (breaks text-only Circuit blocks).
+  let counter = 0;
+  const payloads = blocks.map((block, i) => {
+    const wsid = byOrder.get(i + 1);
+    if (wsid === undefined) throw new Error(`No saved block for order ${i + 1}.`);
+    const saves = block.exercises.map((ex, j): ExerciseSave => {
+      counter += 1;
+      const defaults = resolved.defaultsById.get(Number(ex.id));
+      return {
+        entry: makeExercise(ex, wsid, j + 1, `k::${workoutId}${String(counter).padStart(3, "0")}`),
+        overrides: defaults === undefined ? [] : overriddenSlots(ex, defaults),
+      };
+    });
+    return { position: i + 1, title: block.title, saves };
+  });
+  await mapPool(
+    payloads.filter((p) => p.saves.length > 0),
+    EXERCISE_SAVE_CONCURRENCY,
+    (block) => saveBlockOrDescribe(client, pwId, block),
+  );
+
+  // Session note (Coach Instructions). Set before publish so it leaves the draft/published
+  // state untouched — the PUT echoes `published` back as sent.
+  if (opts.instruction !== undefined && opts.instruction !== "") {
+    const blockIds = [...byOrder.entries()].sort((a, b) => a[0] - b[0]).map(([, id]) => id);
+    await setSessionInstruction(client, workoutId, sess, opts.instruction, blockIds);
+  }
+}
+
 export async function buildSession(
   client: TrainHeroicClient,
   opts: BuildOptions,
@@ -213,41 +329,12 @@ export async function buildSession(
   const workoutId = Number(sess.workout_id);
   const pwId = Number(sess.id);
 
-  const created = await req<Array<{ order: number; id: number }>>(
-    client,
-    "POST",
-    "/2.0/coach/calendar/saveProgramWorkoutSets",
-    buildBlockPayload(blocks, workoutId),
-  );
-  const byOrder = new Map(created.map((b) => [b.order, b.id]));
-
-  // Build exercise payloads first (global key counter), then submit per non-empty block.
-  // Skip empty payloads: posting [] to saveWorkoutSetExercises makes the API insert a blank
-  // placeholder exercise and can drop the block instruction (breaks text-only Circuit blocks).
-  let counter = 0;
-  const payloads = blocks.map((block, i) => {
-    const wsid = byOrder.get(i + 1);
-    if (wsid === undefined) throw new Error(`No saved block for order ${i + 1}.`);
-    return block.exercises.map((ex, j): ExerciseSave => {
-      counter += 1;
-      const defaults = resolved.defaultsById.get(Number(ex.id));
-      return {
-        entry: makeExercise(ex, wsid, j + 1, `k::${workoutId}${String(counter).padStart(3, "0")}`),
-        overrides: defaults === undefined ? [] : overriddenSlots(ex, defaults),
-      };
-    });
-  });
-  await mapPool(
-    payloads.filter((p) => p.length > 0),
-    EXERCISE_SAVE_CONCURRENCY,
-    (saves) => saveBlockExercises(client, pwId, saves),
-  );
-
-  // Session note (Coach Instructions). Set before publish so it leaves the draft/published
-  // state untouched — the PUT echoes `published` back as sent.
-  if (opts.instruction !== undefined && opts.instruction !== "") {
-    const blockIds = [...byOrder.entries()].sort((a, b) => a[0] - b[0]).map(([, id]) => id);
-    await setSessionInstruction(client, workoutId, sess, opts.instruction, blockIds);
+  // From here on the draft exists on the calendar. Any failure before it is complete removes
+  // it, so the caller never inherits a half-built session it has no id for.
+  try {
+    await fillDraft(client, opts, { blocks, resolved, sess, workoutId, pwId });
+  } catch (error) {
+    throw await discardFailedDraft(client, opts.programId, pwId, error);
   }
 
   if (opts.publish ?? false) {
