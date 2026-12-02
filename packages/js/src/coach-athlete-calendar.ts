@@ -8,28 +8,44 @@ import type { TrainHeroicClient } from "./client";
 import { trainHeroicApiErrorMessage } from "./http-error";
 import { coerceInt, isRecord, str } from "./exercise-util";
 
-async function getArray<T>(client: TrainHeroicClient, path: string, label: string): Promise<T[]> {
-  const res = await client.request<unknown>("GET", path);
-  if (!res.ok || !Array.isArray(res.data)) throw new Error(`${label} failed (HTTP ${res.status}).`);
-  return res.data as T[];
-}
-
 /**
  * A coach's view of a roster athlete's scheduled + completed workouts in an inclusive
  * YYYY-MM-DD window (`/3.0/coach/athlete/programworkout/range/{athleteId}`). Returns the same
  * `ProgramWorkout[]` shape as `fetchAthleteWorkouts`, so the same presenters and
  * `findSavedWorkoutSet` apply — it just reads another athlete's data through the coach surface.
+ *
+ * TrainHeroic answers HTTP 404 with the plain-text body "Athlete not found" when `athleteId` is
+ * not on the calling coach's roster. That is a caller input error, so the request keeps it out of
+ * HTTP error telemetry and the thrown message tells the caller to use a roster athlete id. Every
+ * other failure, including a 404 with a different body, is still reported.
  */
-export function fetchCoachAthleteWorkouts(
+export async function fetchCoachAthleteWorkouts(
   client: TrainHeroicClient,
   athleteId: number,
   startDate: string,
   endDate: string,
 ): Promise<ProgramWorkout[]> {
-  return getArray(
-    client,
+  const res = await client.request<unknown>(
+    "GET",
     `/3.0/coach/athlete/programworkout/range/${athleteId}?startDate=${startDate}&endDate=${endDate}`,
-    "coach athlete workouts",
+    { isExpectedFailure: isAthleteNotFoundResponse },
+  );
+  if (isAthleteNotFoundResponse(res.status, res.data)) {
+    throw new Error(
+      `Athlete ${athleteId} is not on this coach's roster (TrainHeroic answered HTTP 404 ` +
+        '"Athlete not found"). Use an athlete id from the coach\'s roster list.',
+    );
+  }
+  if (!res.ok || !Array.isArray(res.data)) {
+    throw new Error(`coach athlete workouts failed (HTTP ${res.status}).`);
+  }
+  return res.data as ProgramWorkout[];
+}
+
+/** True for TrainHeroic's plain-text 404 for an athlete id outside the coach's roster. */
+function isAthleteNotFoundResponse(status: number, responseBody: unknown): boolean {
+  return (
+    status === 404 && typeof responseBody === "string" && responseBody.includes("Athlete not found")
   );
 }
 
