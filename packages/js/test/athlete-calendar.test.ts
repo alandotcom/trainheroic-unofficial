@@ -4,6 +4,7 @@ import {
   CoachMonthSummaryError,
   fetchCoachAthleteCalendar,
   fetchCoachAthleteCalendarSummary,
+  fetchCoachAthleteWorkouts,
   resolveBuildProgramId,
 } from "../src/coach-athlete-calendar";
 
@@ -99,6 +100,42 @@ describe("resolveBuildProgramId", () => {
       date: "2026-8-26",
     });
     expect(id).toBe(5060391);
+  });
+});
+
+describe("fetchCoachAthleteWorkouts", () => {
+  function telemetryClient(response: Response, onHttpError: () => void): TrainHeroicClient {
+    return new TrainHeroicClient("a@b.com", "pw", "live-session", {
+      onHttpError,
+      transport: vi.fn(async () => response),
+    });
+  }
+
+  it("explains an athlete id outside the roster and keeps it out of HTTP error telemetry", async () => {
+    const onHttpError = vi.fn();
+    const notFound = new Response("Athlete not found", { status: 404 });
+    await expect(
+      fetchCoachAthleteWorkouts(
+        telemetryClient(notFound, onHttpError),
+        999,
+        "2026-12-01",
+        "2026-12-02",
+      ),
+    ).rejects.toThrow(/Athlete 999 is not on this coach's roster/u);
+    expect(onHttpError).not.toHaveBeenCalled();
+  });
+
+  it("still reports a 404 with any other body to HTTP error telemetry", async () => {
+    const onHttpError = vi.fn();
+    await expect(
+      fetchCoachAthleteWorkouts(
+        telemetryClient(json({ message: "Server Error" }, 404), onHttpError),
+        7,
+        "2026-12-01",
+        "2026-12-02",
+      ),
+    ).rejects.toThrow(/HTTP 404/u);
+    expect(onHttpError).toHaveBeenCalledOnce();
   });
 });
 
