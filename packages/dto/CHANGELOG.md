@@ -1,5 +1,9 @@
 # @trainheroic-unofficial/dto
 
+## 4.3.4
+
+No changes in this release.
+
 ## 4.3.3
 
 No changes in this release.
