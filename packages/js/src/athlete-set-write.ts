@@ -23,6 +23,7 @@ import {
 } from "./exercise-set-payload";
 import { fetchAthleteWorkouts, programWorkoutOnDate } from "./athlete";
 import { fetchCoachAthleteWorkouts } from "./coach-athlete-calendar";
+import { trainHeroicApiErrorMessage } from "./http-error";
 import type { Limiter } from "./exercise-util";
 import type { TrainHeroicClient } from "./client";
 import type { ProgramWorkout } from "@trainheroic-unofficial/dto";
@@ -655,6 +656,12 @@ export type AddedExercise = { exerciseId: number; order: number };
  * workout. Returns saved workout set objects: each top-level `id` is a savedWorkoutSetId
  * and `savedWorkoutSetExercises[].id` is a savedWorkoutSetExerciseId, both needed by
  * logAthleteSet.
+ *
+ * TrainHeroic answers HTTP 404 with a plain-text body for two caller input errors: "Workout not
+ * found" when `workoutId` is not one of the athlete's personal workouts (often a programWorkoutId
+ * or savedWorkoutId passed in its place), and "Exercise/Circuit not found" when an exerciseId does
+ * not exist. Those two responses stay out of HTTP error telemetry, and the thrown message names
+ * the id to fix. Every other failure is still reported.
  */
 export async function addExercisesToWorkout(
   client: TrainHeroicClient,
@@ -664,10 +671,40 @@ export async function addExercisesToWorkout(
   const res = await client.request<unknown>(
     "PUT",
     `/v5/personalCalendar/workouts/${workoutId}/addExercises`,
-    { body: { exercises, circuits: [] } },
+    {
+      body: { exercises, circuits: [] },
+      isExpectedFailure: (status, data) => addExercisesInputError(status, data) !== false,
+    },
   );
-  if (!res.ok) throw new Error(`Add exercises to workout failed (HTTP ${res.status}).`);
-  return res.data;
+  if (res.ok) return res.data;
+  const inputError = addExercisesInputError(res.status, res.data);
+  if (inputError === "workout") {
+    throw new Error(
+      `Personal workout ${workoutId} was not found (TrainHeroic answered HTTP 404 "Workout not ` +
+        'found"). Pass the workoutId returned when the personal session was created; the ' +
+        "session's programWorkoutId and savedWorkoutId are different ids.",
+    );
+  }
+  if (inputError === "exercise") {
+    const ids = exercises.map((e) => e.exerciseId).join(", ");
+    throw new Error(
+      `TrainHeroic could not find at least one of the exercise ids ${ids} (HTTP 404 ` +
+        '"Exercise/Circuit not found"). Look the exercises up in the exercise library again and ' +
+        "pass the ids it returns.",
+    );
+  }
+  throw new Error(trainHeroicApiErrorMessage("Add exercises to workout", res.status, res.data));
+}
+
+/** Which caller input TrainHeroic rejected in an add-exercises 404, or false for any other response. */
+function addExercisesInputError(
+  status: number,
+  responseBody: unknown,
+): "workout" | "exercise" | false {
+  if (status !== 404 || typeof responseBody !== "string") return false;
+  if (responseBody.includes("Workout not found")) return "workout";
+  if (responseBody.includes("Exercise/Circuit not found")) return "exercise";
+  return false;
 }
 
 /**
