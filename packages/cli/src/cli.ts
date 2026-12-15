@@ -38,6 +38,7 @@ import {
   definedProps,
   deleteComment,
   ExerciseLibrary,
+  fetchCoachAthleteTeamCalendar,
   fetchAthleteMainLiftPRs,
   fetchRosterMainLiftPRs,
   fetchAthletePrefs,
@@ -1800,7 +1801,7 @@ async function cmdCoach(client: TrainHeroicClient, rest: string[]): Promise<void
         need(values.athlete as string | undefined, "coach athlete-team-calendar --athlete <id>"),
         "--athlete",
       );
-      return out(await get(client, `/v5/calendars/athletes/${athleteId}/coachAthleteTeam`));
+      return out(await fetchCoachAthleteTeamCalendar(client, athleteId));
     }
     case "main-lift-prs":
       return cmdCoachMainLiftPrs(client, a);

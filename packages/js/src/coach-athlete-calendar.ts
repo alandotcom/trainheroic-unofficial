@@ -14,10 +14,10 @@ import { coerceInt, isRecord, str } from "./exercise-util";
  * `ProgramWorkout[]` shape as `fetchAthleteWorkouts`, so the same presenters and
  * `findSavedWorkoutSet` apply — it just reads another athlete's data through the coach surface.
  *
- * TrainHeroic answers HTTP 404 with the plain-text body "Athlete not found" when `athleteId` is
- * not on the calling coach's roster. That is a caller input error, so the request keeps it out of
- * HTTP error telemetry and the thrown message tells the caller to use a roster athlete id. Every
- * other failure, including a 404 with a different body, is still reported.
+ * An athlete id outside the calling coach's roster is a caller input error (see
+ * `isOffRosterAthleteResponse`), so the request keeps it out of HTTP error telemetry and the
+ * thrown message tells the caller to use a roster athlete id. Every other failure is still
+ * reported.
  */
 export async function fetchCoachAthleteWorkouts(
   client: TrainHeroicClient,
@@ -28,13 +28,10 @@ export async function fetchCoachAthleteWorkouts(
   const res = await client.request<unknown>(
     "GET",
     `/3.0/coach/athlete/programworkout/range/${athleteId}?startDate=${startDate}&endDate=${endDate}`,
-    { isExpectedFailure: isAthleteNotFoundResponse },
+    { isExpectedFailure: isOffRosterAthleteResponse },
   );
-  if (isAthleteNotFoundResponse(res.status, res.data)) {
-    throw new Error(
-      `Athlete ${athleteId} is not on this coach's roster (TrainHeroic answered HTTP 404 ` +
-        '"Athlete not found"). Use an athlete id from the coach\'s roster list.',
-    );
+  if (isOffRosterAthleteResponse(res.status, res.data)) {
+    throw offRosterAthleteError(athleteId, res.status, res.data);
   }
   if (!res.ok || !Array.isArray(res.data)) {
     throw new Error(`coach athlete workouts failed (HTTP ${res.status}).`);
@@ -42,10 +39,27 @@ export async function fetchCoachAthleteWorkouts(
   return res.data as ProgramWorkout[];
 }
 
-/** True for TrainHeroic's plain-text 404 for an athlete id outside the coach's roster. */
-function isAthleteNotFoundResponse(status: number, responseBody: unknown): boolean {
-  return (
-    status === 404 && typeof responseBody === "string" && responseBody.includes("Athlete not found")
+/**
+ * True for TrainHeroic's plain-text answer to a coach read of an athlete outside the coach's
+ * roster. An id that belongs to no TrainHeroic user gets HTTP 404 "Athlete not found". An id that
+ * belongs to a user who is not on this coach's roster gets HTTP 401 with a body that starts with
+ * "Unauthorized" ("Unauthorized: Not authorized to view programming for this user" from the
+ * date-range read, "Unauthorized" from the calendar reads). A live probe confirmed both on the
+ * date-range, calendar, and coach-athlete team calendar reads. The client has already logged in
+ * again and retried a 401 before this runs, so the 401 is about the athlete, not the session.
+ */
+function isOffRosterAthleteResponse(status: number, responseBody: unknown): boolean {
+  if (typeof responseBody !== "string") return false;
+  if (status === 404) return responseBody.includes("Athlete not found");
+  if (status === 401) return responseBody.startsWith("Unauthorized");
+  return false;
+}
+
+/** The error a coach read throws for an athlete id outside the coach's roster. */
+function offRosterAthleteError(athleteId: number, status: number, responseBody: unknown): Error {
+  return new Error(
+    `Athlete ${athleteId} is not on this coach's roster (TrainHeroic answered HTTP ${status} ` +
+      `${JSON.stringify(responseBody)}). Use an athlete id from the coach's roster list.`,
   );
 }
 
@@ -124,7 +138,12 @@ export async function fetchCoachAthleteCalendar(
   month: number,
 ): Promise<CoachAthleteCalendar> {
   const path = `/v5/calendars/athletes/${athleteId}?year=${year}&month=${month}`;
-  const res = await client.request<unknown>("GET", path);
+  const res = await client.request<unknown>("GET", path, {
+    isExpectedFailure: isOffRosterAthleteResponse,
+  });
+  if (isOffRosterAthleteResponse(res.status, res.data)) {
+    throw offRosterAthleteError(athleteId, res.status, res.data);
+  }
   if (!res.ok) {
     const detail = typeof res.data === "string" ? res.data : JSON.stringify(res.data);
     throw new Error(`GET ${path} failed (HTTP ${res.status}): ${detail}`);
@@ -140,6 +159,37 @@ export async function fetchCoachAthleteCalendar(
     type: coerceInt(res.data.type),
     groupId: coerceInt(res.data.group_id),
   };
+}
+
+/**
+ * A roster athlete's companion coach-athlete team calendar
+ * (`GET /v5/calendars/athletes/{athleteId}/coachAthleteTeam`): title, logo, id, athlete_id, and
+ * owner_user_id. It is distinct from the type-5 individual calendar that
+ * `fetchCoachAthleteCalendar` resolves. An athlete id outside the roster throws the same
+ * roster message as the other coach reads and stays out of HTTP error telemetry.
+ */
+export async function fetchCoachAthleteTeamCalendar(
+  client: TrainHeroicClient,
+  athleteId: number,
+): Promise<unknown> {
+  const res = await client.request<unknown>(
+    "GET",
+    `/v5/calendars/athletes/${athleteId}/coachAthleteTeam`,
+    { isExpectedFailure: isOffRosterAthleteResponse },
+  );
+  if (isOffRosterAthleteResponse(res.status, res.data)) {
+    throw offRosterAthleteError(athleteId, res.status, res.data);
+  }
+  if (!res.ok) {
+    throw new Error(
+      trainHeroicApiErrorMessage(
+        `Coach-athlete team calendar for athlete ${athleteId}`,
+        res.status,
+        res.data,
+      ),
+    );
+  }
+  return res.data;
 }
 
 /**

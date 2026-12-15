@@ -13,6 +13,7 @@ import {
 import {
   CoachMonthSummaryError,
   fetchCoachAthleteCalendarSummary,
+  fetchCoachAthleteTeamCalendar,
   fetchExerciseHistoryDetail,
   fetchRosterActivity,
   fetchTeamAthleteIds,
@@ -516,6 +517,8 @@ function registerCoachAthleteTeamCalendar(server: McpServer, ctx: ToolContext): 
       annotations: READ,
     },
     ({ athleteId }) =>
-      apiCall(ctx, "GET", `/v5/calendars/athletes/${toId(athleteId)}/coachAthleteTeam`),
+      attempt(async () =>
+        jsonResult(await fetchCoachAthleteTeamCalendar(ctx.client, toId(athleteId))),
+      ),
   );
 }

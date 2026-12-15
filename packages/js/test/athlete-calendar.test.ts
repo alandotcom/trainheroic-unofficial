@@ -4,6 +4,7 @@ import {
   CoachMonthSummaryError,
   fetchCoachAthleteCalendar,
   fetchCoachAthleteCalendarSummary,
+  fetchCoachAthleteTeamCalendar,
   fetchCoachAthleteWorkouts,
   resolveBuildProgramId,
 } from "../src/coach-athlete-calendar";
@@ -136,6 +137,71 @@ describe("fetchCoachAthleteWorkouts", () => {
       ),
     ).rejects.toThrow(/HTTP 404/u);
     expect(onHttpError).toHaveBeenCalledOnce();
+  });
+});
+
+describe("coach reads of an athlete off the roster", () => {
+  // Every coach read of one athlete, so each is held to the same off-roster behavior.
+  const reads = {
+    "date-range workouts": (c: TrainHeroicClient) =>
+      fetchCoachAthleteWorkouts(c, 2557207, "2026-12-01", "2026-12-02"),
+    "individual calendar": (c: TrainHeroicClient) =>
+      fetchCoachAthleteCalendar(c, 2557207, 2026, 12),
+    "coach-athlete team calendar": (c: TrainHeroicClient) =>
+      fetchCoachAthleteTeamCalendar(c, 2557207),
+  };
+
+  // TrainHeroic answers an existing user outside the roster with a 401 even after the client logs
+  // in again, so the fake answers every API request with `body` and every login with a session.
+  function client(status: number, body: string, onHttpError: () => void): TrainHeroicClient {
+    return new TrainHeroicClient("a@b.com", "pw", "live-session", {
+      onHttpError,
+      transport: vi.fn(async (url: string) =>
+        url.endsWith("/auth")
+          ? json({ id: 1, session_id: "fresh-session" })
+          : new Response(body, { status }),
+      ),
+    });
+  }
+
+  for (const [name, read] of Object.entries(reads)) {
+    it(`${name}: explains a 401 for an existing user off the roster without reporting it`, async () => {
+      const onHttpError = vi.fn();
+      await expect(
+        read(
+          client(
+            401,
+            "Unauthorized: Not authorized to view programming for this user",
+            onHttpError,
+          ),
+        ),
+      ).rejects.toThrow(
+        /Athlete 2557207 is not on this coach's roster \(TrainHeroic answered HTTP 401/u,
+      );
+      expect(onHttpError).not.toHaveBeenCalled();
+    });
+
+    it(`${name}: explains a 404 for an id no user has without reporting it`, async () => {
+      const onHttpError = vi.fn();
+      await expect(read(client(404, "Athlete not found", onHttpError))).rejects.toThrow(
+        /Athlete 2557207 is not on this coach's roster \(TrainHeroic answered HTTP 404/u,
+      );
+      expect(onHttpError).not.toHaveBeenCalled();
+    });
+
+    it(`${name}: still reports a 401 with any other body`, async () => {
+      const onHttpError = vi.fn();
+      await expect(read(client(401, "Session expired", onHttpError))).rejects.toThrow(/HTTP 401/u);
+      expect(onHttpError).toHaveBeenCalledOnce();
+    });
+  }
+
+  it("returns the coach-athlete team calendar for a roster athlete", async () => {
+    const calendar = { id: 9, title: "Team", athlete_id: 2557207, owner_user_id: 1, logo: null };
+    const c = new TrainHeroicClient("a@b.com", "pw", "live-session", {
+      transport: vi.fn(async () => json(calendar)),
+    });
+    expect(await fetchCoachAthleteTeamCalendar(c, 2557207)).toEqual(calendar);
   });
 });
 
