@@ -26,6 +26,7 @@ import {
   removeSession,
   resolveBuildProgramId,
   setSplitSummary,
+  unpublishSession,
 } from "@trainheroic-unofficial/js";
 import { confirmGate } from "../confirm";
 import {
@@ -232,7 +233,7 @@ function registerLifecycle(server: McpServer, ctx: ToolContext): void {
           confirm,
         );
         if (blocked) return blocked;
-        return apiCall(ctx, "POST", `/2.0/coach/calendar/programWorkout/unPublish/${pwId}`);
+        return jsonResult(await unpublishSession(ctx.client, pwId));
       }),
   );
 

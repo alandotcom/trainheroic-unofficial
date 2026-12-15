@@ -63,6 +63,7 @@ import {
   fetchWorkingMaxes,
   resolveBuildProgramId,
   inviteAthletes,
+  unpublishSession,
   updateTeam,
   updateTeamPublishSettings,
   teamPublishTarget,
@@ -1542,7 +1543,7 @@ async function cmdCoachSessionUnpublish(client: TrainHeroicClient, a: string[]):
   const pwId = toInt(need(values.pw as string | undefined, usage), "--pw");
   if (values.yes !== true)
     fail(`unpublishing session ${pwId} hides it from the athlete; add --yes.`);
-  return out(await mutate(client, "POST", `/2.0/coach/calendar/programWorkout/unPublish/${pwId}`));
+  return out(await unpublishSession(client, pwId));
 }
 
 async function cmdCoachSessionSaveTemplate(client: TrainHeroicClient, a: string[]): Promise<void> {

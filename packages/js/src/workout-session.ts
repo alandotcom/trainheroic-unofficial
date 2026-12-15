@@ -20,6 +20,7 @@ import {
   mapPool,
   unitLabel,
 } from "./exercise-util";
+import { trainHeroicApiErrorMessage } from "./http-error";
 import { checkResponse } from "./response-check";
 import {
   buildBlockPayload,
@@ -370,6 +371,40 @@ export async function removeSession(
 
 export async function publishSession(client: TrainHeroicClient, pwId: number): Promise<void> {
   await req(client, "POST", "/2.0/coach/calendar/programWorkout/publish", [pwId]);
+}
+
+/**
+ * Unpublish a published session so athletes no longer see it
+ * (`POST /2.0/coach/calendar/programWorkout/unPublish/{pwId}`). Returns TrainHeroic's response.
+ *
+ * TrainHeroic answers HTTP 401 when `pwId` is a session the coach cannot change, such as another
+ * coach's session or a workoutId passed in place of the pwId. The client has already logged in
+ * again and retried before this sees the 401, so it is about the session, not the login. That
+ * response stays out of HTTP error telemetry and the thrown message names the pwId to fix. Every
+ * other failure is still reported; a pwId no session has gets HTTP 500 "Server Error", which the
+ * message also explains.
+ */
+export async function unpublishSession(client: TrainHeroicClient, pwId: number): Promise<unknown> {
+  const res = await client.request<unknown>(
+    "POST",
+    `/2.0/coach/calendar/programWorkout/unPublish/${pwId}`,
+    { isExpectedFailure: (status) => status === 401 },
+  );
+  if (res.ok) return res.data;
+  if (res.status === 401) {
+    throw new Error(
+      `Session ${pwId} is not a session this coach can unpublish (TrainHeroic answered HTTP ` +
+        "401). Pass the pwId of a published session on one of the coach's calendars, as " +
+        "returned by reading or building that session; the session's workoutId is a different id.",
+    );
+  }
+  const message = trainHeroicApiErrorMessage(`Unpublish session ${pwId}`, res.status, res.data);
+  throw new Error(
+    res.status === 500
+      ? `${message.endsWith(".") ? message : `${message}.`} TrainHeroic answers HTTP 500 when ` +
+          "no session has this pwId."
+      : message,
+  );
 }
 
 function str(value: unknown): string {
