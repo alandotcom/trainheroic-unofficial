@@ -39,6 +39,7 @@ import {
   deleteComment,
   ExerciseLibrary,
   fetchCoachAthleteTeamCalendar,
+  fetchTeam,
   fetchAthleteMainLiftPRs,
   fetchRosterMainLiftPRs,
   fetchAthletePrefs,
@@ -1777,9 +1778,7 @@ async function cmdCoach(client: TrainHeroicClient, rest: string[]): Promise<void
         ),
       );
     case "team":
-      return out(
-        await get(client, `/v5/teams/${encodeURIComponent(need(a[0], "coach team <id>"))}`),
-      );
+      return out(await fetchTeam(client, toInt(need(a[0], "coach team <id>"), "team id")));
     case "team-codes":
       return out(
         await get(

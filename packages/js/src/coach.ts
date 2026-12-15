@@ -260,16 +260,8 @@ export async function updateTeam(
   }
   let title = args.title;
   if (title === undefined) {
-    const existing = await client.request<unknown>("GET", `/v5/teams/${args.teamId}`);
-    if (!existing.ok) {
-      const detail =
-        typeof existing.data === "string" ? existing.data : JSON.stringify(existing.data);
-      throw new Error(`GET /v5/teams/${args.teamId} failed (HTTP ${existing.status}): ${detail}`);
-    }
-    const rec =
-      existing.data && typeof existing.data === "object"
-        ? (existing.data as { title?: unknown })
-        : null;
+    const existing = await fetchTeam(client, args.teamId);
+    const rec = isRecord(existing) ? (existing as { title?: unknown }) : null;
     title = typeof rec?.title === "string" ? rec.title : "";
     if (title.trim() === "") {
       throw new Error(
@@ -287,6 +279,36 @@ export async function updateTeam(
   return res.data;
 }
 
+/**
+ * The full team object (`GET /v5/teams/{teamId}`).
+ *
+ * TrainHeroic answers a team id the coach cannot read with a plain-text body: HTTP 404 "Team not
+ * found" for an id no team has, and HTTP 401 "Unauthorized" for another coach's team (confirmed by
+ * a live probe). Both are caller input errors, so they stay out of HTTP error telemetry and the
+ * thrown message says to use one of the coach's own team ids. Every other failure is reported.
+ */
+export async function fetchTeam(client: TrainHeroicClient, teamId: number): Promise<unknown> {
+  const res = await client.request<unknown>("GET", `/v5/teams/${teamId}`, {
+    isExpectedFailure: isUnknownTeamResponse,
+  });
+  if (isUnknownTeamResponse(res.status, res.data)) {
+    throw new Error(
+      `Team ${teamId} is not one of this coach's teams (TrainHeroic answered HTTP ${res.status} ` +
+        `${JSON.stringify(res.data)}). Use a team id from the coach's team list.`,
+    );
+  }
+  if (!res.ok) throw new Error(trainHeroicApiErrorMessage(`Team ${teamId}`, res.status, res.data));
+  return res.data;
+}
+
+/** True for TrainHeroic's plain-text answer to a team id the coach cannot read. */
+function isUnknownTeamResponse(status: number, responseBody: unknown): boolean {
+  if (typeof responseBody !== "string") return false;
+  if (status === 404) return responseBody.includes("Team not found");
+  if (status === 401) return responseBody.startsWith("Unauthorized");
+  return false;
+}
+
 export type TeamPublishTarget = { programId: number } | { teamId: number };
 
 /** Collapse the MCP/CLI XOR flags into a single publish target. */
@@ -301,12 +323,9 @@ export function teamPublishTarget(ids: { programId?: number; teamId?: number }):
 
 async function programIdForTeam(client: TrainHeroicClient, teamId: number): Promise<number> {
   if (teamId <= 0) throw new Error("teamId must be positive.");
-  const team = await client.request("GET", `/v5/teams/${teamId}`);
-  if (!team.ok || !isRecord(team.data)) {
-    const detail = typeof team.data === "string" ? team.data : JSON.stringify(team.data);
-    throw new Error(`GET /v5/teams/${teamId} failed (HTTP ${team.status}): ${detail}`);
-  }
-  const resolved = coerceInt(team.data.group_program) ?? coerceInt(team.data.programId);
+  const team = await fetchTeam(client, teamId);
+  if (!isRecord(team)) throw new Error(`GET /v5/teams/${teamId} returned an unexpected response.`);
+  const resolved = coerceInt(team.group_program) ?? coerceInt(team.programId);
   if (resolved === null || resolved <= 0) {
     throw new Error(`Team ${teamId} has no group_program.`);
   }

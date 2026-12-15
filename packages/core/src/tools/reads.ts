@@ -16,6 +16,7 @@ import {
   fetchCoachAthleteTeamCalendar,
   fetchExerciseHistoryDetail,
   fetchRosterActivity,
+  fetchTeam,
   fetchTeamAthleteIds,
   coerceInt,
   isRecord,
@@ -308,7 +309,7 @@ function registerEntityReads(server: McpServer, ctx: ToolContext): void {
       outputSchema: opaqueOutputSchema,
       annotations: READ,
     },
-    ({ teamId }) => apiCall(ctx, "GET", `/v5/teams/${enc(teamId)}`),
+    ({ teamId }) => attempt(async () => jsonResult(await fetchTeam(ctx.client, toId(teamId)))),
   );
 
   server.registerTool(
