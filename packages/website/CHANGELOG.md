@@ -1,5 +1,16 @@
 # @trainheroic-unofficial/website
 
+## 0.0.39
+
+### Patch Changes
+
+- Updated dependencies [99d4d32]
+- Updated dependencies [05f6b8d]
+- Updated dependencies [134f7ac]
+- Updated dependencies [b0b4ebc]
+- Updated dependencies [b694200]
+  - @trainheroic-unofficial/js@4.3.5
+
 ## 0.0.38
 
 ### Patch Changes

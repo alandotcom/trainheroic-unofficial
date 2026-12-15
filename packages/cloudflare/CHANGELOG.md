@@ -1,5 +1,20 @@
 # @trainheroic-unofficial/cloudflare
 
+## 4.3.5
+
+### Patch Changes
+
+- 134f7ac: When TrainHeroic rejects a client's saved email and password (HTTP 401 or 403 from the login endpoint, which almost always means the TrainHeroic password changed), `TrainHeroicAuthError` now says so and tells the reader to sign in again: reconnect the connector for the hosted server, or update `TRAINHEROIC_PASSWORD` for a local server or the CLI. Other login failures name their HTTP status. A credential rejection no longer reaches `onHttpError`, because it is a normal answer to a wrong or changed password; every other login failure still does. New `attemptTrainHeroicLogin` returns the rejection status alongside the session, and `loginTrainHeroic` is unchanged for callers.
+- Updated dependencies [99d4d32]
+- Updated dependencies [05f6b8d]
+- Updated dependencies [134f7ac]
+- Updated dependencies [b0b4ebc]
+- Updated dependencies [b694200]
+  - @trainheroic-unofficial/js@4.3.5
+  - @trainheroic-unofficial/core@4.3.5
+  - @trainheroic-unofficial/db@4.3.5
+  - @trainheroic-unofficial/dto@4.3.5
+
 ## 4.3.4
 
 ### Patch Changes
