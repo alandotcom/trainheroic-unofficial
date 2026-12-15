@@ -249,12 +249,3 @@ export function trainHeroicHttpErrorReporter(email: string): TrainHeroicHttpErro
     });
   };
 }
-
-/** Invalid credentials are expected on the interactive login form; report every other failure. */
-export function trainHeroicLoginErrorReporter(email: string): TrainHeroicHttpErrorHandler {
-  const report = trainHeroicHttpErrorReporter(email);
-  return (error) => {
-    if (error.status === 401 || error.status === 403) return;
-    return report(error);
-  };
-}

@@ -361,12 +361,34 @@ describe("TrainHeroicClient", () => {
     expect(results).toHaveLength(9);
     expect(
       results.every(
-        (result) => result.status === "rejected" && result.reason instanceof TrainHeroicAuthError,
+        (result) =>
+          result.status === "rejected" &&
+          result.reason instanceof TrainHeroicAuthError &&
+          /rejected the saved email and password \(HTTP 401\).*sign in again/u.test(
+            result.reason.message,
+          ),
       ),
     ).toBe(true);
     expect(logins).toBe(1);
     expect(apiRequests).toBe(0);
-    expect(onHttpError).toHaveBeenCalledOnce();
+    // A rejected password is the user's to fix, so it is not reported as an HTTP failure.
+    expect(onHttpError).not.toHaveBeenCalled();
+  });
+
+  it("reports a login server error and names its status", async () => {
+    const onHttpError = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/auth") ? json({ message: "Server Error" }, 500) : json({ ok: true }),
+      ),
+    );
+    const client = new TrainHeroicClient("a@b.com", "pw", null, { onHttpError });
+
+    await expect(client.request("GET", "/user/simple")).rejects.toThrow(
+      "TrainHeroic login failed (HTTP 500).",
+    );
+    expect(onHttpError).toHaveBeenCalledWith(expect.objectContaining({ status: 500 }));
   });
 
   it("rejects with an unavailable error when TrainHeroic's login endpoint is down", async () => {

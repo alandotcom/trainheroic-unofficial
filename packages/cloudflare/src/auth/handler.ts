@@ -22,7 +22,7 @@ import { toAccountRole } from "../types";
 import { randomToken, safeEqual, signPayload, verifyPayload } from "./crypto";
 import { renderLoginPage } from "./login-page";
 import { completeTrainHeroicAuthorization } from "./oauth-provider-compat";
-import { reportOAuthInternalError, trainHeroicLoginErrorReporter } from "../sentry";
+import { reportOAuthInternalError, trainHeroicHttpErrorReporter } from "../sentry";
 
 const CSRF_COOKIE = "th_csrf";
 const CSRF_TTL_SECONDS = 600;
@@ -236,7 +236,7 @@ app.post("/authorize", async (c) => {
   let session: TrainHeroicSession | null;
   try {
     session = await loginTrainHeroic(email, password, {
-      onHttpError: trainHeroicLoginErrorReporter(email),
+      onHttpError: trainHeroicHttpErrorReporter(email),
     });
   } catch (error) {
     if (!(error instanceof TrainHeroicUnavailableError)) throw error;

@@ -35,7 +35,6 @@ import {
   sentryOptions,
   tokenEndpointErrorReporter,
   trainHeroicHttpErrorReporter,
-  trainHeroicLoginErrorReporter,
 } from "../src/sentry";
 
 afterEach(() => {
@@ -135,11 +134,8 @@ describe("TrainHeroic Sentry reporters", () => {
     );
   });
 
-  it.each([
-    ["MCP request", trainHeroicHttpErrorReporter],
-    ["interactive login", trainHeroicLoginErrorReporter],
-  ])("counts a TrainHeroic outage during %s without opening an issue", (_label, reporter) => {
-    reporter("user@example.com")(
+  it("counts a TrainHeroic outage without opening an issue", () => {
+    trainHeroicHttpErrorReporter("user@example.com")(
       new TrainHeroicHttpError("POST", "https://apis.trainheroic.com/auth", 522),
     );
 
@@ -148,25 +144,6 @@ describe("TrainHeroic Sentry reporters", () => {
     expect(sentry.metrics.count).toHaveBeenCalledWith("trainheroic.upstream.unavailable", 1, {
       attributes: { status: "522", host: "apis.trainheroic.com" },
     });
-  });
-
-  it("suppresses expected interactive-login rejections at the hosted boundary", () => {
-    const report = trainHeroicLoginErrorReporter("user@example.com");
-
-    report(new TrainHeroicHttpError("POST", "https://apis.trainheroic.com/auth", 401));
-    report(new TrainHeroicHttpError("POST", "https://apis.trainheroic.com/auth", 403));
-
-    expect(sentry.captureException).not.toHaveBeenCalled();
-    expect(sentry.setUser).not.toHaveBeenCalled();
-  });
-
-  it("reports unexpected interactive-login failures with the user's email", () => {
-    const error = new TrainHeroicHttpError("POST", "https://apis.trainheroic.com/auth", 500);
-
-    trainHeroicLoginErrorReporter("user@example.com")(error);
-
-    expect(sentry.setUser).toHaveBeenCalledWith({ email: "user@example.com" });
-    expect(sentry.captureException).toHaveBeenCalledWith(error, expect.any(Object));
   });
 });
 

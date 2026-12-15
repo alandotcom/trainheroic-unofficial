@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loginTrainHeroic } from "../src/auth";
+import { attemptTrainHeroicLogin, loginTrainHeroic } from "../src/auth";
 import { TrainHeroicUnavailableError } from "../src/http-error";
 
 function jsonResponse(obj: unknown, status = 200): Response {
@@ -77,15 +77,22 @@ describe("loginTrainHeroic", () => {
     });
   });
 
-  it("reports a credential rejection to the caller", async () => {
-    const onHttpError = vi.fn();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("nope", { status: 401 })),
-    );
-    expect(await loginTrainHeroic("a@b.com", "bad", { onHttpError })).toBeNull();
-    expect(onHttpError).toHaveBeenCalledWith(expect.objectContaining({ status: 401 }));
-  });
+  it.each([401, 403])(
+    "returns no session for a credential rejection (HTTP %i) without reporting it",
+    async (status) => {
+      const onHttpError = vi.fn();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response("nope", { status })),
+      );
+      expect(await loginTrainHeroic("a@b.com", "bad", { onHttpError })).toBeNull();
+      expect(await attemptTrainHeroicLogin("a@b.com", "bad", { onHttpError })).toEqual({
+        session: null,
+        status,
+      });
+      expect(onHttpError).not.toHaveBeenCalled();
+    },
+  );
 
   it("returns without reading an error response body", async () => {
     const onHttpError = vi.fn();

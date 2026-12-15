@@ -1,4 +1,4 @@
-import { loginTrainHeroic } from "./auth";
+import { attemptTrainHeroicLogin, isTrainHeroicCredentialRejection } from "./auth";
 import { createLimiter } from "./exercise-util";
 import { notifyHttpError, parseResponseText } from "./http-error";
 import type { TrainHeroicHttpErrorHandler } from "./http-error";
@@ -25,6 +25,25 @@ function envBase(key: string, fallback: string): string {
 
 export class TrainHeroicAuthError extends Error {
   override name = "TrainHeroicAuthError";
+}
+
+/**
+ * The `TrainHeroicAuthError` message for a login that produced no session. A rejection of the
+ * client's saved credentials almost always means the TrainHeroic password changed after they
+ * were saved, so the message tells the reader how to sign in again on each surface.
+ */
+function loginFailureMessage(status: number | null): string {
+  if (status !== null && isTrainHeroicCredentialRejection(status)) {
+    return (
+      `TrainHeroic rejected the saved email and password (HTTP ${status}). If the TrainHeroic ` +
+      "password changed, sign in again with the new password: reconnect the TrainHeroic " +
+      "connector for the hosted server, or update TRAINHEROIC_PASSWORD for a local server or " +
+      "the CLI."
+    );
+  }
+  return status === null
+    ? "TrainHeroic login failed: the response carried no session."
+    : `TrainHeroic login failed (HTTP ${status}).`;
 }
 
 export type ApiBase = "coach" | "apis";
@@ -58,8 +77,10 @@ export type ClientOptions = {
    */
   onSession?: (sessionId: string) => void;
   /**
-   * Called once when a login or API request finishes with a non-2xx response. Transient 401/403
-   * API responses that succeed after the built-in re-login, final statuses declared through
+   * Called once when a login or API request finishes with a non-2xx response. Login credential
+   * rejections (HTTP 401 or 403 from the login endpoint), which throw `TrainHeroicAuthError`,
+   * transient 401/403 API responses that succeed after the built-in re-login, final statuses
+   * declared through
    * `RequestOptions.expectedStatuses`, and failures matched by `RequestOptions.isExpectedFailure`
    * are not reported. The callback is best-effort: telemetry
    * failures never change the API result returned to the caller.
@@ -121,12 +142,12 @@ export class TrainHeroicClient {
   }
 
   async #login(): Promise<string> {
-    const session = await loginTrainHeroic(this.#email, this.#password, {
+    const attempt = await attemptTrainHeroicLogin(this.#email, this.#password, {
       ...(this.#onHttpError ? { onHttpError: this.#onHttpError } : {}),
       transport: this.#transport,
     });
-    if (!session) throw new TrainHeroicAuthError("TrainHeroic login failed");
-    this.#sessionId = session.sessionId;
+    if (!attempt.session) throw new TrainHeroicAuthError(loginFailureMessage(attempt.status));
+    this.#sessionId = attempt.session.sessionId;
     // Never let a caller's cache bookkeeping break the request that acquired the token.
     try {
       this.#onSession?.(this.#sessionId);
