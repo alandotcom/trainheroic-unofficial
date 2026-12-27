@@ -34,6 +34,7 @@ export const COACH_READ_TOOLS: readonly string[] = [
   "exercise_search",
   "exercise_get",
   "store_stats",
+  "workout_preview",
   "workout_read",
   "athlete_main_lift_prs",
   "roster_main_lift_prs",

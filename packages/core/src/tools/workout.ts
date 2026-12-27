@@ -1,7 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
-  type BlockSpec,
   workoutBlocksSchema,
   opaqueOutputSchema,
   parseWorkoutDate,
@@ -11,6 +10,7 @@ import {
   sessionTemplateCreatedOutputSchema,
   toolOutputSchema,
   workoutBuildOutputSchema,
+  workoutPreviewOutputSchema,
   workoutPublishOutputSchema,
   workoutReadOutputSchema,
 } from "@trainheroic-unofficial/dto";
@@ -18,11 +18,13 @@ import {
   buildSession,
   type BuildOptions,
   copySession,
+  countCalendarSessions,
   createSessionTemplate,
   saveSessionAsTemplate,
   definedProps,
   publishSession,
   readSession,
+  resolveExerciseUnits,
   removeSession,
   resolveBuildProgramId,
   setSplitSummary,
@@ -34,14 +36,106 @@ import {
   apiCall,
   attempt,
   DESTRUCTIVE,
-  errorResult,
   idParam,
   jsonResult,
   programIdParam,
   READ,
   toId,
 } from "../context";
-import type { ToolContext } from "../context";
+import type { ToolContext, WorkoutEvent, WorkoutStage } from "../context";
+
+const workoutDestination = { programId: programIdParam.optional(), athleteId: idParam.optional() };
+const workoutContent = { blocks: workoutBlocksSchema, instruction: z.string().optional() };
+const workflowIdSchema = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u)
+  .optional()
+  .describe("ID from workout_preview; reuse on retries of the same draft. For telemetry only.");
+
+async function trackWorkout<T>(
+  ctx: ToolContext,
+  action: WorkoutEvent["action"],
+  workflowId: string | undefined,
+  run: (setStage: (stage: WorkoutStage) => void) => Promise<T>,
+): Promise<T> {
+  const startedAt = Date.now();
+  const progress: { stage: WorkoutStage } = { stage: "validation" };
+  let outcome: WorkoutEvent["outcome"] = "error";
+  try {
+    const result = await run((stage) => (progress.stage = stage));
+    outcome =
+      action !== "build" ? "ok" : progress.stage === "readback" ? "verified" : "saved_unverified";
+    return result;
+  } catch (err) {
+    if (action === "build" && progress.stage === "readback") outcome = "saved_unverified";
+    throw err;
+  } finally {
+    try {
+      ctx.onWorkoutEvent?.({
+        ...definedProps({ workflowId }),
+        action,
+        stage: progress.stage,
+        outcome,
+        startedAt,
+        durationMs: Date.now() - startedAt,
+      });
+    } catch {
+      // A telemetry failure must not change the result of a completed workout operation.
+    }
+  }
+}
+
+function registerPreview(server: McpServer, ctx: ToolContext): void {
+  server.registerTool(
+    "workout_preview",
+    {
+      title: "Preview a workout before drafting it",
+      description:
+        "Read-only preview for one dated workout, using the same blocks and destination as workout_build. " +
+        "Use exercise_search or exercise_resolve if you do not have exercise IDs. Checks the IDs, " +
+        "prescription units and oversized set splits, and counts sessions already on that calendar date. " +
+        "Show the preview before creating a draft. Pass its workflowId to workout_build and reuse it " +
+        "on retries of that same draft request.",
+      inputSchema: { ...workoutDestination, date: z.string(), ...workoutContent },
+      outputSchema: toolOutputSchema(workoutPreviewOutputSchema),
+      annotations: READ,
+    },
+    ({ programId, athleteId, date, blocks, instruction }) =>
+      attempt(async () => {
+        const workflowId = crypto.randomUUID();
+        return trackWorkout(ctx, "preview", workflowId, async (stage) => {
+          const workoutDate = parseWorkoutDate(date);
+          stage("calendar");
+          const resolvedProgram = await resolveBuildProgramId(
+            ctx.client,
+            definedProps({
+              programId,
+              athleteId: athleteId === undefined ? undefined : toId(athleteId),
+              date,
+            }),
+          );
+          stage("exercise_resolution");
+          const resolved = await resolveExerciseUnits(blocks, ctx.index);
+          stage("calendar");
+          const existingSessions = await countCalendarSessions(
+            ctx.client,
+            resolvedProgram,
+            workoutDate,
+          );
+          return jsonResult({
+            workflowId,
+            programId: resolvedProgram,
+            date,
+            existingSessions,
+            blocks: resolved.blocks,
+            instruction,
+            advisories: resolved.advisories,
+            setSplit: setSplitSummary(blocks),
+          });
+        });
+      }),
+  );
+}
 
 /** Build a draft session (workout_build). */
 function registerBuild(server: McpServer, ctx: ToolContext): void {
@@ -67,63 +161,73 @@ function registerBuild(server: McpServer, ctx: ToolContext): void {
         "draft is created. Exercises above 10 sets are split into consecutive same-titled " +
         "blocks and require confirmation (elicitation, or confirm:true). If a save fails " +
         "after the draft is created, the draft is removed and the error names the failing " +
-        "block, so fix that block and build again. Review, then workout_publish.",
+        "block, so fix that block and build again. For dated workouts, use workout_preview first " +
+        "and pass its workflowId. Review, then workout_publish.",
       inputSchema: {
-        programId: programIdParam.optional(),
-        athleteId: idParam.optional(),
+        ...workoutDestination,
         date: z.string().optional(),
         timelineDay: z.number().optional(),
-        blocks: workoutBlocksSchema,
-        instruction: z.string().optional(),
+        ...workoutContent,
+        workflowId: workflowIdSchema,
         confirm: z.boolean().optional(),
       },
       outputSchema: toolOutputSchema(workoutBuildOutputSchema),
       annotations: ADDITIVE,
     },
-    ({ programId, athleteId, date, timelineDay, blocks, instruction, confirm }, extra) =>
+    (
+      { programId, athleteId, date, timelineDay, blocks, instruction, workflowId, confirm },
+      extra,
+    ) =>
       attempt(async () => {
-        if (date === undefined && timelineDay === undefined) {
-          return errorResult("Provide either date (YYYY-M-D) or timelineDay.");
-        }
-
-        const typed = blocks as BlockSpec[];
-        const splitSummary = setSplitSummary(typed);
-        if (splitSummary !== null) {
+        const splitSummary = setSplitSummary(blocks);
+        if (splitSummary !== null && (date !== undefined || timelineDay !== undefined)) {
           const blocked = confirmGate(extra, `${splitSummary} Continue?`, confirm);
           if (blocked) return blocked;
         }
 
-        const resolveArgs: {
-          programId?: number;
-          athleteId?: number;
-          date?: string;
-        } = {};
-        if (programId !== undefined) resolveArgs.programId = programId;
-        if (athleteId !== undefined) resolveArgs.athleteId = toId(athleteId);
-        if (date !== undefined) resolveArgs.date = date;
-        const resolved = await resolveBuildProgramId(ctx.client, resolveArgs);
-
-        const opts: BuildOptions = {
-          programId: resolved,
-          blocks: typed,
-          index: ctx.index,
-          publish: false,
-        };
-        if (splitSummary !== null) opts.confirmSetSplit = true;
-        if (date !== undefined) opts.date = parseWorkoutDate(date);
-        if (timelineDay !== undefined) opts.timelineDay = timelineDay;
-        if (instruction !== undefined) opts.instruction = instruction;
-
-        const built = await buildSession(ctx.client, opts);
-        const readback = opts.date
-          ? await readSession(ctx.client, resolved, opts.date, built.pwId)
-          : null;
-        return jsonResult({
-          ...built,
-          programId: resolved,
-          published: false,
-          readback,
-          note: "Draft created (unpublished). Review, then call workout_publish to make it athlete-facing.",
+        return trackWorkout(ctx, "build", workflowId, async (stage) => {
+          if (date === undefined && timelineDay === undefined) {
+            throw new Error("Provide either date (YYYY-M-D) or timelineDay.");
+          }
+          const workoutDate = date === undefined ? undefined : parseWorkoutDate(date);
+          stage("calendar");
+          const resolved = await resolveBuildProgramId(
+            ctx.client,
+            definedProps({
+              programId,
+              athleteId: athleteId === undefined ? undefined : toId(athleteId),
+              date,
+            }),
+          );
+          const opts: BuildOptions = {
+            programId: resolved,
+            blocks,
+            index: ctx.index,
+            confirmSetSplit: splitSummary !== null,
+            ...definedProps({ date: workoutDate, timelineDay, instruction }),
+          };
+          const built = await buildSession(ctx.client, opts, stage);
+          let readback = null;
+          if (workoutDate !== undefined && timelineDay === undefined) {
+            stage("readback");
+            try {
+              readback = await readSession(ctx.client, resolved, workoutDate, built.pwId);
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : String(err);
+              throw new Error(
+                `Draft ${built.pwId} was saved on program ${resolved} for ${date}, but read-back failed. ` +
+                  `Retry workout_read with those values and the same workflowId if provided; do not build it again. ${detail}`,
+                { cause: err },
+              );
+            }
+          }
+          return jsonResult({
+            ...built,
+            programId: resolved,
+            published: false,
+            readback,
+            note: "Draft created (unpublished). Review, then call workout_publish to make it athlete-facing.",
+          });
         });
       }),
   );
@@ -136,13 +240,22 @@ function registerReadPublish(server: McpServer, ctx: ToolContext): void {
     {
       title: "Read a built session",
       description: "Read-back a session by programId, date (YYYY-M-D), and programWorkout id.",
-      inputSchema: { programId: programIdParam, date: z.string(), pwId: z.number() },
+      inputSchema: {
+        programId: programIdParam,
+        date: z.string(),
+        pwId: z.number(),
+        workflowId: workflowIdSchema,
+      },
       outputSchema: toolOutputSchema(workoutReadOutputSchema),
       annotations: READ,
     },
-    ({ programId, date, pwId }) =>
+    ({ programId, date, pwId, workflowId }) =>
       attempt(async () =>
-        jsonResult(await readSession(ctx.client, programId, parseWorkoutDate(date), pwId)),
+        trackWorkout(ctx, "read", workflowId, async (stage) => {
+          const workoutDate = parseWorkoutDate(date);
+          stage("readback");
+          return jsonResult(await readSession(ctx.client, programId, workoutDate, pwId));
+        }),
       ),
   );
 
@@ -321,6 +434,7 @@ function registerTemplateLibrary(server: McpServer, ctx: ToolContext): void {
 
 /** Workout building, read-back, publishing, and the session calendar lifecycle. */
 export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void {
+  registerPreview(server, ctx);
   registerBuild(server, ctx);
   registerReadPublish(server, ctx);
   registerLifecycle(server, ctx);

@@ -62,6 +62,7 @@ export const TOOL_SUMMARIES: Record<string, string> = {
   athlete_training: "Filterable athlete training history",
   athlete_lift_history: "Lift history for one athlete",
   team_volume: "Volume totals for a team",
+  workout_preview: "Validate a dated workout and check the calendar without saving",
   workout_build: "Program a session from blocks",
   workout_read: "Read a programmed workout",
   workout_publish: "Publish a draft to athletes",
@@ -166,6 +167,7 @@ export const COACH_GROUP_NAMES: { title: string; tools: string[] }[] = [
   {
     title: "Workouts & sessions",
     tools: [
+      "workout_preview",
       "workout_build",
       "workout_read",
       "workout_publish",

@@ -313,19 +313,24 @@ async function fillDraft(
 export async function buildSession(
   client: TrainHeroicClient,
   opts: BuildOptions,
+  onStage?: (stage: "validation" | "exercise_resolution" | "save") => void,
 ): Promise<{ pwId: number; workoutId: number; advisories: Advisory }> {
   // The dto schema requires at least one block, and requires a block with no exercises to carry
   // block instruction text (a Circuit block). SDK callers skip the MCP tool's input check, so
   // the blocks are validated here before any write.
+  onStage?.("validation");
   const validatedBlocks = workoutBlocksSchema.parse(opts.blocks);
   const splitSummary = setSplitSummary(validatedBlocks);
   if (splitSummary !== null && opts.confirmSetSplit !== true) {
     throw new Error(`${splitSummary} Set confirmSetSplit:true to allow this change.`);
   }
+  const path = createPath(opts);
+  onStage?.("exercise_resolution");
   const resolved = await resolveExerciseUnits(validatedBlocks, opts.index);
   const advisories = resolved.advisories;
   const blocks = splitSummary === null ? resolved.blocks : splitOversizedBlocks(resolved.blocks);
-  const sess = await req<Record<string, unknown>>(client, "POST", createPath(opts), {});
+  onStage?.("save");
+  const sess = await req<Record<string, unknown>>(client, "POST", path, {});
   checkResponse(sessionCreateResponseSchema, sess, "session create");
   const workoutId = Number(sess.workout_id);
   const pwId = Number(sess.id);
@@ -418,15 +423,10 @@ export async function readSession(
   pwId: number,
 ): Promise<ReadResult> {
   const [y, m, d] = date;
-  const data = await req<{ programWorkouts?: Array<Record<string, unknown>> }>(
-    client,
-    "GET",
-    `/1.0/coach/programs/edit/${programId}/${y}/${m}/${d}`,
-  );
-  checkResponse(programsEditResponseSchema, data, "programs edit");
+  const workouts = await readCalendarDay(client, programId, date);
   // Coerce: the API may return id as a number or a numeric string (the drift the dto
   // shapes exist to absorb), so a strict === would miss the match on stringified ids.
-  const pw = (data.programWorkouts ?? []).find((p) => coerceInt(p.id) === pwId);
+  const pw = workouts.find((p) => coerceInt(p.id) === pwId);
   if (!pw) throw new Error(`programWorkout ${pwId} not found on ${y}-${m}-${d}.`);
 
   const setsObj = (pw.sets ?? {}) as Record<string, Record<string, unknown>>;
@@ -444,6 +444,34 @@ export async function readSession(
     instruction: str(pw.instruction),
     blocks,
   };
+}
+
+async function readCalendarDay(client: TrainHeroicClient, programId: number, date: WorkoutDate) {
+  const [y, m, d] = date;
+  const data = await req<{ programWorkouts?: Array<Record<string, unknown>> }>(
+    client,
+    "GET",
+    `/1.0/coach/programs/edit/${programId}/${y}/${m}/${d}`,
+  );
+  checkResponse(programsEditResponseSchema, data, "programs edit");
+  return data.programWorkouts ?? [];
+}
+
+/** Count existing sessions on the destination date before creating a draft. */
+export async function countCalendarSessions(
+  client: TrainHeroicClient,
+  programId: number,
+  date: WorkoutDate,
+): Promise<number> {
+  const [year, month, day] = date;
+  const workouts = await readCalendarDay(client, programId, date);
+  return workouts.filter((workout) => {
+    const y = coerceInt(workout.year);
+    const m = coerceInt(workout.month);
+    const d = coerceInt(workout.day);
+    // Edit-view entries without a date are scoped by the requested day.
+    return y === null || m === null || d === null || (y === year && m === month && d === day);
+  }).length;
 }
 
 function readBlock(b: Record<string, unknown>): ReadBlock {

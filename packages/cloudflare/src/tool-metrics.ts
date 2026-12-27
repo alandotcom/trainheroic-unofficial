@@ -3,6 +3,23 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { isInputRequiredResult } from "@modelcontextprotocol/server";
 import { tagMcpUser } from "./sentry";
 
+export function recordWorkoutEvent(event: WorkoutEvent): void {
+  const attributes = {
+    action: event.action,
+    stage: event.stage,
+    outcome: event.outcome,
+    linked: event.workflowId !== undefined,
+  };
+  Sentry.metrics.count("mcp.workout.outcome", 1, { attributes });
+  Sentry.logger.info("MCP workout outcome", {
+    event: "mcp_workout_outcome",
+    ...attributes,
+    ...(event.workflowId === undefined ? {} : { workout_workflow_id: event.workflowId }),
+    workout_started_at_ms: event.startedAt,
+    duration_ms: event.durationMs,
+  });
+}
+
 /**
  * Which tool set a tool belongs to. A coach session also registers the athlete surface; `system`
  * covers the cross-cutting tools that belong to neither role (the feedback reporter).
@@ -171,3 +188,4 @@ function wrapHandler(
     );
   };
 }
+import type { WorkoutEvent } from "@trainheroic-unofficial/core";

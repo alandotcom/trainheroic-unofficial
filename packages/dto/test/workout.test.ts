@@ -97,5 +97,7 @@ describe("parseWorkoutDate", () => {
     expect(() => parseWorkoutDate("2026-06-02T00:00")).toThrow(/YYYY-M-D/u);
     expect(() => parseWorkoutDate("2026-0-5")).toThrow(/real month and day/u);
     expect(() => parseWorkoutDate("2026-2-32")).toThrow(/real month and day/u);
+    expect(() => parseWorkoutDate("2026-2-29")).toThrow(/real month and day/u);
+    expect(parseWorkoutDate("2028-2-29")).toEqual([2028, 2, 29]);
   });
 });

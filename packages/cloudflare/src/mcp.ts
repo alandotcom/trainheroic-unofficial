@@ -17,7 +17,7 @@ import {
 import { registerAthleteSyncTools } from "./tools/athlete-sync";
 import { registerFeedbackTool } from "./tools/feedback";
 import { registerSyncTools } from "./tools/sync";
-import { instrumentToolMetrics } from "./tool-metrics";
+import { instrumentToolMetrics, recordWorkoutEvent } from "./tool-metrics";
 import { createAccountTransport } from "./upstream-coordinator";
 import {
   instrumentMcpServer,
@@ -113,7 +113,11 @@ function registerCoachSurface(
 ): void {
   const warehouse = makeD1Warehouse(database);
   // Stores resolve orgId lazily when null.
-  const ctx: ToolContext = { client, index: new ExerciseStore(warehouse, client, null) };
+  const ctx: ToolContext = {
+    client,
+    index: new ExerciseStore(warehouse, client, null),
+    onWorkoutEvent: recordWorkoutEvent,
+  };
   registerCoachTools(server, ctx);
   registerSyncTools(server, warehouse, client, null);
 }

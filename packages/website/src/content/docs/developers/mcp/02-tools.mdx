@@ -17,7 +17,7 @@ schema before it runs.
 
 The Access column comes from each tool's MCP annotations:
 
-- <Badge>Read</Badge> marks the 49 tools that only read data.
+- <Badge>Read</Badge> marks the 50 tools that only read data.
 - <Badge variant="accent">Writes</Badge> marks the 17 tools that make additive or reversible changes, such as creating a program, restoring an athlete, or syncing history. They run without a prompt.
 - <Badge variant="warning">Confirms</Badge> marks the 27 tools that edit or remove existing data, publish, send, or log results. The server asks you to approve each call and refuses the call without approval.
 
@@ -54,6 +54,7 @@ Available to coach accounts on the main hosted endpoint and from the local coach
 
 | Tool | What it does | Access |
 | --- | --- | --- |
+| `workout_preview` | Validate a dated workout and check the calendar without saving | <Badge>Read</Badge> |
 | `workout_build` | Program a session from blocks | <Badge variant="accent">Writes</Badge> |
 | `workout_read` | Read a programmed workout | <Badge>Read</Badge> |
 | `workout_publish` | Publish a draft to athletes | <Badge variant="warning">Confirms</Badge> |
