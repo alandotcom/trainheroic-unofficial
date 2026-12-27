@@ -41,10 +41,23 @@ export const DESTRUCTIVE = {
   openWorldHint: false,
 } as const;
 
+export type WorkoutStage = "validation" | "calendar" | "exercise_resolution" | "save" | "readback";
+
+/** A programming outcome with no workout content or upstream error details. */
+export type WorkoutEvent = {
+  action: "preview" | "build" | "read";
+  stage: WorkoutStage;
+  outcome: "ok" | "verified" | "saved" | "saved_unverified" | "error";
+  workflowId?: string;
+  startedAt: number;
+  durationMs: number;
+};
+
 /** Everything a tool handler needs: the authenticated client and the exercise index. */
 export type ToolContext = {
   client: TrainHeroicClient;
   index: ExerciseIndex;
+  onWorkoutEvent?: (event: WorkoutEvent) => void;
 };
 
 /**

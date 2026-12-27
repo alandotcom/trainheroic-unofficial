@@ -159,7 +159,11 @@ export function demoCoach(): { dataset: Dataset; today: string; firstAthlete: st
     programTitles: ["Varsity Strength", "Summer Conditioning", "Off-season Powerlifting"],
   });
   const library = [
-    ...base.exerciseLibrary,
+    ...base.exerciseLibrary.map((exercise) =>
+      exercise.title === "Back Squat"
+        ? { ...exercise, param_1_type: 3, param_2_type: 1 }
+        : exercise,
+    ),
     libraryExercise(900100, "Romanian Deadlift"),
     libraryExercise(900101, "Front Squat"),
     { ...libraryExercise(900102, "Eval Test Sled Push"), can_edit: 1, user_id: 700000 },
@@ -169,6 +173,10 @@ export function demoCoach(): { dataset: Dataset; today: string; firstAthlete: st
     ...base,
     name: "demoCoach",
     exerciseLibrary: library,
+    getProgramWorkouts: (programId, year, month, day) =>
+      programId === 50000 && year === 2026 && month === 3 && day === 27
+        ? [{ id: 770001, year, month, day }]
+        : [],
     // Athlete001 has a bench session prescribed today, so a coach "log a result" has a set to log to.
     getCoachAthleteRange: (athleteId, startDate, endDate) =>
       athleteId === firstAthleteId &&

@@ -1,7 +1,31 @@
 import * as Sentry from "@sentry/cloudflare";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { isInputRequiredResult } from "@modelcontextprotocol/server";
+import type { WorkoutEvent } from "@trainheroic-unofficial/core";
 import { tagMcpUser } from "./sentry";
+
+export function recordWorkoutEvent(correlationId: string, event: WorkoutEvent): void {
+  const attributes = {
+    action: event.action,
+    stage: event.stage,
+    outcome: event.outcome,
+    linked: event.workflowId !== undefined,
+  };
+  Sentry.metrics.count("mcp.workout.outcome", 1, { attributes });
+  const logAttributes = {
+    event: "mcp_workout_outcome",
+    ...attributes,
+    mcp_session: correlationId,
+    ...(event.workflowId === undefined ? {} : { workout_workflow_id: event.workflowId }),
+    workout_started_at_ms: event.startedAt,
+    duration_ms: event.durationMs,
+  };
+  if (event.outcome === "error" || event.outcome === "saved_unverified") {
+    Sentry.logger.warn("MCP workout outcome", logAttributes);
+  } else {
+    Sentry.logger.info("MCP workout outcome", logAttributes);
+  }
+}
 
 /**
  * Which tool set a tool belongs to. A coach session also registers the athlete surface; `system`

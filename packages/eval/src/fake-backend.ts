@@ -66,6 +66,27 @@ function personalRangeWorkout(p: PersonalSession): Record<string, unknown> {
   };
 }
 
+function registerCoachProgramReads(app: Hono, dataset: Dataset): void {
+  app.get("/1.0/coach/programs", (c) => c.json(dataset.programs));
+  app.get("/3.0/coach/program/:id", (c) => {
+    const program = dataset.getProgram(Number(c.req.param("id")));
+    return program === null ? c.json({ error: "no program" }, 404) : c.json(program);
+  });
+  app.get("/1.0/coach/programs/edit/:programId/:year/:month/:day", (c) => {
+    const programId = Number(c.req.param("programId"));
+    if (dataset.getProgram(programId) === null) return c.json({ error: "no program" }, 404);
+    return c.json({
+      programWorkouts:
+        dataset.getProgramWorkouts?.(
+          programId,
+          Number(c.req.param("year")),
+          Number(c.req.param("month")),
+          Number(c.req.param("day")),
+        ) ?? [],
+    });
+  });
+}
+
 function buildApp(
   dataset: Dataset,
   requests: string[],
@@ -84,7 +105,7 @@ function buildApp(
   app.post("/auth", (c) => c.json(authResponse()));
   app.get("/user/simple", (c) => c.json(dataset.userSimple));
   app.get("/v5/headCoach", (c) => c.json(headCoach()));
-  app.get("/1.0/coach/programs", (c) => c.json(dataset.programs));
+  registerCoachProgramReads(app, dataset);
   app.get("/1.0/coach/workouts", (c) => c.json([]));
   app.get("/v5/notifications", (c) => c.json([]));
   app.get("/v5/notifications/counts", (c) => c.json(notificationCounts()));
@@ -112,10 +133,6 @@ function buildApp(
   // --- coach entity reads ---
   app.get("/v5/teams/:id", (c) => c.json(dataset.getTeam(Number(c.req.param("id"))) ?? {}));
   app.get("/v5/teams/:id/teamCodes", (c) => c.json([]));
-  app.get("/3.0/coach/program/:id", (c) => {
-    const program = dataset.getProgram(Number(c.req.param("id")));
-    return program === null ? c.json({ error: "no program" }, 404) : c.json(program);
-  });
   app.get("/v5/exercises/:id/history", (c) => {
     const exerciseId = Number(c.req.param("id"));
     const athleteId = intParam(c.req.query("userId")) ?? 0;

@@ -200,6 +200,7 @@ export async function fetchCoachAthleteTeamCalendar(
 export async function resolveBuildProgramId(
   client: TrainHeroicClient,
   args: { programId?: number; athleteId?: number; date?: string },
+  onLookup?: () => void,
 ): Promise<number> {
   if (args.programId !== undefined && args.athleteId !== undefined) {
     throw new Error("Pass programId or athleteId, not both.");
@@ -212,5 +213,6 @@ export async function resolveBuildProgramId(
     throw new Error("athleteId requires date (YYYY-M-D) to resolve the athlete calendar.");
   }
   const [y, m] = parseWorkoutDate(args.date);
+  onLookup?.();
   return (await fetchCoachAthleteCalendar(client, args.athleteId, y, m)).programId;
 }

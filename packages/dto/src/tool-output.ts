@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { programWorkoutListSchema } from "./athlete";
 import { exerciseResponseSchema } from "./responses";
+import { workoutBlocksSchema } from "./workout";
 
 const nullableNumber = z.number().nullable();
 const nullableString = z.string().nullable();
@@ -180,12 +181,29 @@ export const workoutReadOutputSchema = z.object({
   blocks: z.array(workoutReadBlockOutputSchema),
 });
 
+const workoutAdvisoriesSchema = z.object({
+  notes: z.array(z.string()),
+  warnings: z.array(z.string()),
+});
+
+export const workoutPreviewOutputSchema = z.object({
+  workflowId: z.string(),
+  programId: z.number(),
+  date: z.string(),
+  existingSessions: z.number().int().nonnegative(),
+  blocks: workoutBlocksSchema,
+  instruction: z.string().optional(),
+  advisories: workoutAdvisoriesSchema,
+  setSplit: nullableString,
+});
+export type WorkoutPreviewOutput = z.infer<typeof workoutPreviewOutputSchema>;
+
 export const workoutBuildOutputSchema = z.object({
   pwId: z.number(),
   workoutId: z.number(),
   programId: z.number(),
   published: z.literal(false),
-  advisories: z.object({ notes: z.array(z.string()), warnings: z.array(z.string()) }),
+  advisories: workoutAdvisoriesSchema,
   readback: workoutReadOutputSchema.nullable(),
   note: z.string(),
 });

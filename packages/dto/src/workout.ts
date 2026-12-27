@@ -147,7 +147,13 @@ export function parseWorkoutDate(s: string): WorkoutDate {
     throw new Error(`date must be YYYY-M-D, got "${s}".`);
   }
   const [year, month, day] = parts.map(Number) as [number, number, number];
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() + 1 !== month ||
+    date.getUTCDate() !== day
+  ) {
     throw new Error(`date must be YYYY-M-D with a real month and day, got "${s}".`);
   }
   return [year, month, day];

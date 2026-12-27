@@ -17,7 +17,7 @@ import {
 import { registerAthleteSyncTools } from "./tools/athlete-sync";
 import { registerFeedbackTool } from "./tools/feedback";
 import { registerSyncTools } from "./tools/sync";
-import { instrumentToolMetrics } from "./tool-metrics";
+import { instrumentToolMetrics, recordWorkoutEvent } from "./tool-metrics";
 import { createAccountTransport } from "./upstream-coordinator";
 import {
   instrumentMcpServer,
@@ -110,10 +110,15 @@ function registerCoachSurface(
   server: McpServer,
   client: TrainHeroicClient,
   database: D1Database,
+  correlationId: string,
 ): void {
   const warehouse = makeD1Warehouse(database);
   // Stores resolve orgId lazily when null.
-  const ctx: ToolContext = { client, index: new ExerciseStore(warehouse, client, null) };
+  const ctx: ToolContext = {
+    client,
+    index: new ExerciseStore(warehouse, client, null),
+    onWorkoutEvent: (event) => recordWorkoutEvent(correlationId, event),
+  };
   registerCoachTools(server, ctx);
   registerSyncTools(server, warehouse, client, null);
 }
@@ -183,7 +188,7 @@ export function buildServer(
     );
   }
   if (wantCoach) {
-    metrics.run("coach", () => registerCoachSurface(server, client, bindings.TH_DB));
+    metrics.run("coach", () => registerCoachSurface(server, client, bindings.TH_DB, correlationId));
   }
 
   metrics.run("system", () => {

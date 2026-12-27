@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import * as Sentry from "@sentry/cloudflare";
+import { describe, expect, it, vi } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { inputRequired } from "@modelcontextprotocol/server";
-import { instrumentToolMetrics, toolOutcome } from "../src/tool-metrics";
+import { instrumentToolMetrics, recordWorkoutEvent, toolOutcome } from "../src/tool-metrics";
 
 type Handler = (args: unknown, extra: unknown) => unknown;
 
@@ -91,4 +92,38 @@ describe("toolOutcome", () => {
     // Counting it as a completed call would double each destructive tool's call metric.
     expect(toolOutcome(elicitation())).toBe("input_required");
   });
+});
+
+it("keeps the account and workflow identifiers out of aggregate metric dimensions", () => {
+  const count = vi.spyOn(Sentry.metrics, "count");
+  const warn = vi.spyOn(Sentry.logger, "warn");
+  const workflowId = "512d09f7-5c85-4fbe-a74a-625d42e743d1";
+  try {
+    recordWorkoutEvent("user:1", {
+      action: "build",
+      stage: "readback",
+      outcome: "saved_unverified",
+      workflowId,
+      startedAt: 100,
+      durationMs: 20,
+    });
+    const attributes = {
+      action: "build",
+      stage: "readback",
+      outcome: "saved_unverified",
+      linked: true,
+    };
+    expect(count).toHaveBeenCalledWith("mcp.workout.outcome", 1, { attributes });
+    expect(warn).toHaveBeenCalledWith("MCP workout outcome", {
+      ...attributes,
+      event: "mcp_workout_outcome",
+      mcp_session: "user:1",
+      workout_workflow_id: workflowId,
+      workout_started_at_ms: 100,
+      duration_ms: 20,
+    });
+  } finally {
+    count.mockRestore();
+    warn.mockRestore();
+  }
 });
