@@ -1,11 +1,11 @@
 # trainheroic-unofficial
 
-[![dto](assets/badges/dto.svg)](packages/dto)
-[![js](assets/badges/js.svg)](packages/js)
-[![core](assets/badges/core.svg)](packages/core)
-[![coach-mcp](assets/badges/coach-mcp.svg)](packages/coach-mcp)
-[![athlete-mcp](assets/badges/athlete-mcp.svg)](packages/athlete-mcp)
-[![cli](assets/badges/cli.svg)](packages/cli)
+[`dto`](https://www.npmjs.com/package/@trainheroic-unofficial/dto) ·
+[`js`](https://www.npmjs.com/package/@trainheroic-unofficial/js) ·
+[`core`](https://www.npmjs.com/package/@trainheroic-unofficial/core) ·
+[`coach-mcp`](https://www.npmjs.com/package/@trainheroic-unofficial/coach-mcp) ·
+[`athlete-mcp`](https://www.npmjs.com/package/@trainheroic-unofficial/athlete-mcp) ·
+[`cli`](https://www.npmjs.com/package/@trainheroic-unofficial/cli)
 
 > Drive the TrainHeroic API from Claude and other AI assistants, or from your own scripts.
 
