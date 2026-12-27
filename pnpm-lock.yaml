@@ -116,8 +116,8 @@ importers:
         specifier: 1.0.0-rc.5
         version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261113.1)(@opentelemetry/api@1.10.0)(sql.js@1.14.1)(zod@4.6.7)
       hono:
-        specifier: ^4.13.18
-        version: 4.13.18
+        specifier: ^4.13.26
+        version: 4.13.26
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -261,7 +261,7 @@ importers:
     devDependencies:
       '@hono/node-server':
         specifier: ^2.1.8
-        version: 2.1.8(hono@4.13.18)
+        version: 2.1.8(hono@4.13.26)
       '@trainheroic-unofficial/core':
         specifier: workspace:*
         version: link:../core
@@ -269,8 +269,8 @@ importers:
         specifier: ^26.6.6
         version: 26.6.6
       hono:
-        specifier: ^4.13.18
-        version: 4.13.18
+        specifier: ^4.13.26
+        version: 4.13.26
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -4102,6 +4102,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -4496,6 +4497,10 @@ packages:
 
   hono@4.13.18:
     resolution: {integrity: sha512-H9q/E1XizaWstJxUW881dmLxEj+t/TrGGnyxINkm4+sK0qUwsMtFdo2BWI9Vs3cIS19MU6b6iCijoUoEf4f3DA==}
+    engines: {node: '>=16.9.0'}
+
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   hookable@6.1.2:
@@ -7499,6 +7504,10 @@ snapshots:
   '@hono/node-server@2.1.8(hono@4.13.18)':
     dependencies:
       hono: 4.13.18
+
+  '@hono/node-server@2.1.8(hono@4.13.26)':
+    dependencies:
+      hono: 4.13.26
 
   '@iconify-json/lucide@1.2.154':
     dependencies:
@@ -10682,6 +10691,8 @@ snapshots:
       '@types/hast': 3.0.5
 
   hono@4.13.18: {}
+
+  hono@4.13.26: {}
 
   hookable@6.1.2: {}
 
