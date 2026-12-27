@@ -49,6 +49,16 @@ function size(value: unknown): number {
   return JSON.stringify(value).length;
 }
 
+it("serves the scheduled session only on its workout preview date", async () => {
+  const { dataset } = demoCoach();
+  const b = await boot(dataset);
+  const calendar = `${b.url}/1.0/coach/programs/edit/50000/2026/3`;
+  expect(await getJson(`${calendar}/27`)).toEqual({
+    programWorkouts: [{ id: 770001, year: 2026, month: 3, day: 27 }],
+  });
+  expect(await getJson(`${calendar}/28`)).toEqual({ programWorkouts: [] });
+});
+
 describe("largeRoster(300)", () => {
   it("serves 300 athletes, and the roster payload exceeds the result budget", async () => {
     const b = await boot(largeRoster(300));

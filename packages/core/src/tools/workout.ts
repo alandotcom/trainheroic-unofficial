@@ -17,6 +17,7 @@ import {
 import {
   buildSession,
   type BuildOptions,
+  collectAdvisories,
   copySession,
   countCalendarSessions,
   createSessionTemplate,
@@ -24,7 +25,7 @@ import {
   definedProps,
   publishSession,
   readSession,
-  resolveExerciseUnits,
+  resolveLeaderboard,
   removeSession,
   resolveBuildProgramId,
   setSplitSummary,
@@ -48,9 +49,9 @@ const workoutDestination = { programId: programIdParam.optional(), athleteId: id
 const workoutContent = { blocks: workoutBlocksSchema, instruction: z.string().optional() };
 const workflowIdSchema = z
   .string()
-  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u)
   .optional()
   .describe("ID from workout_preview; reuse on retries of the same draft. For telemetry only.");
+const workoutWorkflowId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 async function trackWorkout<T>(
   ctx: ToolContext,
@@ -63,8 +64,7 @@ async function trackWorkout<T>(
   let outcome: WorkoutEvent["outcome"] = "error";
   try {
     const result = await run((stage) => (progress.stage = stage));
-    outcome =
-      action !== "build" ? "ok" : progress.stage === "readback" ? "verified" : "saved_unverified";
+    outcome = action !== "build" ? "ok" : progress.stage === "readback" ? "verified" : "saved";
     return result;
   } catch (err) {
     if (action === "build" && progress.stage === "readback") outcome = "saved_unverified";
@@ -72,7 +72,9 @@ async function trackWorkout<T>(
   } finally {
     try {
       ctx.onWorkoutEvent?.({
-        ...definedProps({ workflowId }),
+        ...(workflowId !== undefined && workoutWorkflowId.test(workflowId)
+          ? { workflowId: workflowId.toLowerCase() }
+          : {}),
         action,
         stage: progress.stage,
         outcome,
@@ -105,7 +107,10 @@ function registerPreview(server: McpServer, ctx: ToolContext): void {
         const workflowId = crypto.randomUUID();
         return trackWorkout(ctx, "preview", workflowId, async (stage) => {
           const workoutDate = parseWorkoutDate(date);
-          stage("calendar");
+          for (const block of blocks) resolveLeaderboard(block);
+          stage("exercise_resolution");
+          const advisories = await collectAdvisories(blocks, ctx.index);
+          stage("validation");
           const resolvedProgram = await resolveBuildProgramId(
             ctx.client,
             definedProps({
@@ -113,9 +118,8 @@ function registerPreview(server: McpServer, ctx: ToolContext): void {
               athleteId: athleteId === undefined ? undefined : toId(athleteId),
               date,
             }),
+            () => stage("calendar"),
           );
-          stage("exercise_resolution");
-          const resolved = await resolveExerciseUnits(blocks, ctx.index);
           stage("calendar");
           const existingSessions = await countCalendarSessions(
             ctx.client,
@@ -127,9 +131,9 @@ function registerPreview(server: McpServer, ctx: ToolContext): void {
             programId: resolvedProgram,
             date,
             existingSessions,
-            blocks: resolved.blocks,
+            blocks,
             instruction,
-            advisories: resolved.advisories,
+            advisories,
             setSplit: setSplitSummary(blocks),
           });
         });
@@ -190,7 +194,6 @@ function registerBuild(server: McpServer, ctx: ToolContext): void {
             throw new Error("Provide either date (YYYY-M-D) or timelineDay.");
           }
           const workoutDate = date === undefined ? undefined : parseWorkoutDate(date);
-          stage("calendar");
           const resolved = await resolveBuildProgramId(
             ctx.client,
             definedProps({
@@ -198,6 +201,7 @@ function registerBuild(server: McpServer, ctx: ToolContext): void {
               athleteId: athleteId === undefined ? undefined : toId(athleteId),
               date,
             }),
+            () => stage("calendar"),
           );
           const opts: BuildOptions = {
             programId: resolved,

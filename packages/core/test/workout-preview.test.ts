@@ -41,6 +41,8 @@ describe("workout programming workflow", () => {
         programWorkouts: [
           { id: 12, year: "2026", month: "12", day: "24" },
           { id: 13, year: 2026, month: 12, day: 25 },
+          { id: 14, year: 2026, month: 12, day: 24, deleted: "1" },
+          { id: 15, timeline_day: 24 },
         ],
       },
     });
@@ -60,7 +62,7 @@ describe("workout programming workflow", () => {
       ...destination,
       existingSessions: 1,
       setSplit: expect.any(String),
-      blocks: [{ exercises: [{ id: 1, param_1_type: 3 }] }],
+      blocks: [{ exercises: [{ id: 1, primaryUnit: "reps" }] }],
     });
     expect(request.mock.calls).toEqual([
       ["GET", "/1.0/coach/programs/edit/5/2026/12/24", undefined],
@@ -90,6 +92,23 @@ describe("workout programming workflow", () => {
       }),
     );
   });
+
+  it.each(["workout_preview", "workout_build"])(
+    "%s rejects an invalid leaderboard before making calendar requests",
+    async (name) => {
+      const { call, request, onWorkoutEvent } = workoutTools();
+      const result = await call(name, {
+        ...destination,
+        blocks: circuit.map((block) => ({ ...block, leaderboard: {} })),
+      });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain("Leaderboard requires a unit");
+      expect(request).not.toHaveBeenCalled();
+      expect(onWorkoutEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ stage: "validation", outcome: "error" }),
+      );
+    },
+  );
 
   it.each([true, false])(
     "distinguishes a verified draft from a failed read-back (%s)",
@@ -122,4 +141,40 @@ describe("workout programming workflow", () => {
       }
     },
   );
+
+  it("keeps timeline saves separate from failed read-back and ignores an invalid telemetry ID", async () => {
+    const { call, request, onWorkoutEvent } = workoutTools();
+    request
+      .mockResolvedValueOnce({ ok: true, data: { id: 65, workout_id: 72 } })
+      .mockResolvedValueOnce({ ok: true, data: [{ order: 1, id: 100 }] });
+    const result = await call("workout_build", {
+      programId: 5,
+      timelineDay: 1,
+      workflowId: "invalid",
+      blocks: circuit,
+    });
+    expect(result.isError).not.toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(onWorkoutEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "build", stage: "save", outcome: "saved" }),
+    );
+    expect(onWorkoutEvent.mock.calls[0]?.[0]).not.toHaveProperty("workflowId");
+  });
+
+  it("links a successful read retry to the original workflow", async () => {
+    const { call, request, onWorkoutEvent } = workoutTools();
+    request.mockResolvedValue({
+      ok: true,
+      data: { programWorkouts: [{ id: 65, workout_id: 72 }] },
+    });
+    const result = await call("workout_read", {
+      ...destination,
+      pwId: 65,
+      workflowId: workflowId.toUpperCase(),
+    });
+    expect(result.isError).not.toBe(true);
+    expect(onWorkoutEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "read", stage: "readback", outcome: "ok", workflowId }),
+    );
+  });
 });

@@ -31,6 +31,8 @@ export type Dataset = {
   teams: TeamRow[];
   /** GET /3.0/coach/program/:id — the deep program object (carries the title). */
   getProgram: (programId: number) => unknown | null;
+  /** GET /1.0/coach/programs/edit/:programId/:year/:month/:day */
+  getProgramWorkouts?: (programId: number, year: number, month: number, day: number) => unknown[];
   /** GET /v5/teams/:id */
   getTeam: (teamId: number) => unknown | null;
   /** GET /v5/athleteProfile/summary?user_id= — all-time training totals, fanned out per athlete. */

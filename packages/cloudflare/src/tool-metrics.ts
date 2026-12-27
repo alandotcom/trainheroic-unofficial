@@ -1,9 +1,10 @@
 import * as Sentry from "@sentry/cloudflare";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { isInputRequiredResult } from "@modelcontextprotocol/server";
+import type { WorkoutEvent } from "@trainheroic-unofficial/core";
 import { tagMcpUser } from "./sentry";
 
-export function recordWorkoutEvent(event: WorkoutEvent): void {
+export function recordWorkoutEvent(correlationId: string, event: WorkoutEvent): void {
   const attributes = {
     action: event.action,
     stage: event.stage,
@@ -11,13 +12,19 @@ export function recordWorkoutEvent(event: WorkoutEvent): void {
     linked: event.workflowId !== undefined,
   };
   Sentry.metrics.count("mcp.workout.outcome", 1, { attributes });
-  Sentry.logger.info("MCP workout outcome", {
+  const logAttributes = {
     event: "mcp_workout_outcome",
     ...attributes,
+    mcp_session: correlationId,
     ...(event.workflowId === undefined ? {} : { workout_workflow_id: event.workflowId }),
     workout_started_at_ms: event.startedAt,
     duration_ms: event.durationMs,
-  });
+  };
+  if (event.outcome === "error" || event.outcome === "saved_unverified") {
+    Sentry.logger.warn("MCP workout outcome", logAttributes);
+  } else {
+    Sentry.logger.info("MCP workout outcome", logAttributes);
+  }
 }
 
 /**
@@ -188,4 +195,3 @@ function wrapHandler(
     );
   };
 }
-import type { WorkoutEvent } from "@trainheroic-unofficial/core";

@@ -47,7 +47,7 @@ export type WorkoutStage = "validation" | "calendar" | "exercise_resolution" | "
 export type WorkoutEvent = {
   action: "preview" | "build" | "read";
   stage: WorkoutStage;
-  outcome: "ok" | "verified" | "saved_unverified" | "error";
+  outcome: "ok" | "verified" | "saved" | "saved_unverified" | "error";
   workflowId?: string;
   startedAt: number;
   durationMs: number;

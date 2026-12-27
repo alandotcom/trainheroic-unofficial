@@ -28,6 +28,7 @@ import {
   makeExercise,
   overriddenSlots,
   resolveExerciseUnits,
+  resolveLeaderboard,
   type ResolvedUnits,
   setSplitSummary,
   splitOversizedBlocks,
@@ -320,6 +321,7 @@ export async function buildSession(
   // the blocks are validated here before any write.
   onStage?.("validation");
   const validatedBlocks = workoutBlocksSchema.parse(opts.blocks);
+  for (const block of validatedBlocks) resolveLeaderboard(block);
   const splitSummary = setSplitSummary(validatedBlocks);
   if (splitSummary !== null && opts.confirmSetSplit !== true) {
     throw new Error(`${splitSummary} Set confirmSetSplit:true to allow this change.`);
@@ -466,11 +468,13 @@ export async function countCalendarSessions(
   const [year, month, day] = date;
   const workouts = await readCalendarDay(client, programId, date);
   return workouts.filter((workout) => {
-    const y = coerceInt(workout.year);
-    const m = coerceInt(workout.month);
-    const d = coerceInt(workout.day);
-    // Edit-view entries without a date are scoped by the requested day.
-    return y === null || m === null || d === null || (y === year && m === month && d === day);
+    return (
+      workout.deleted !== true &&
+      coerceInt(workout.deleted) !== 1 &&
+      coerceInt(workout.year) === year &&
+      coerceInt(workout.month) === month &&
+      coerceInt(workout.day) === day
+    );
   }).length;
 }
 

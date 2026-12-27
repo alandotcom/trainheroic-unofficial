@@ -60,9 +60,9 @@ coaches try the preview, how many drafts can be read back, and where programming
 The `mcp_workout_outcome` log also has the opaque workflow ID, attempt start time, and duration.
 It does not contain workout inputs, output, or upstream error messages.
 
-To measure first-attempt success, use the linked `build` log events. Group by account (`mcp.session`)
+To measure first-attempt success, use the linked `build` log events. Group by account (`mcp_session`)
 and `workout_workflow_id`, and take the earliest `workout_started_at_ms` in each workflow. Divide
 first attempts with outcome `verified` by the number of workflows with a recorded build attempt.
 Report unlinked calls separately: they count toward usage, but cannot be grouped into retries.
-`saved_unverified` at `readback` means the draft already exists and needs a fresh read; at `save`,
-it means no read-back was attempted, as with fixed-program timeline drafts.
+`saved_unverified` means the draft already exists and needs a fresh read. `saved` means no
+read-back was attempted, as with fixed-program timeline drafts.
