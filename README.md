@@ -1,143 +1,67 @@
 # trainheroic-unofficial
 
-[`dto`](https://www.npmjs.com/package/@trainheroic-unofficial/dto) ·
-[`js`](https://www.npmjs.com/package/@trainheroic-unofficial/js) ·
-[`core`](https://www.npmjs.com/package/@trainheroic-unofficial/core) ·
-[`coach-mcp`](https://www.npmjs.com/package/@trainheroic-unofficial/coach-mcp) ·
-[`athlete-mcp`](https://www.npmjs.com/package/@trainheroic-unofficial/athlete-mcp) ·
-[`cli`](https://www.npmjs.com/package/@trainheroic-unofficial/cli)
+Connect your [TrainHeroic](https://www.trainheroic.com) account to Claude or another AI assistant. Athletes can ask about their next workout or training history. Coaches can review their roster and preview workouts before creating drafts.
 
-> Drive the TrainHeroic API from Claude and other AI assistants, or from your own scripts.
+## Get started
 
-[TrainHeroic](https://www.trainheroic.com) is a strength-and-conditioning platform: a coach programs workouts for a roster of athletes, and each athlete logs their training. This project wraps its (undocumented) API as a Claude Code skill, [MCP](https://modelcontextprotocol.io) servers (Model Context Protocol, the standard Claude and other assistants use to call external tools), and a CLI. You sign in with an existing TrainHeroic account; this does not create one.
+Use the hosted connector with your existing TrainHeroic account. There’s nothing from this repository to install.
 
-> **Credentials:** every entry point below authenticates with your real TrainHeroic email and password. Wherever you put them (a shell `export`, an MCP config file, a `claude mcp add -e` flag), they are stored in plaintext and may land in shell history. Treat them like any other secret. The hosted server holds credentials server-side behind OAuth.
+### Claude.ai
 
-## Contents
+1. Open [Settings → Connectors → Add custom connector](https://claude.ai/customize/connectors?modal=add-custom-connector).
+2. Name it **TrainHeroic** and paste this URL:
 
-- [What you can do](#what-you-can-do)
-- [Skill](#skill)
-- [MCP server](#mcp-server)
-- [CLI](#cli)
-- [Packages](#packages)
-- [Disclaimer](#disclaimer)
+   ```text
+   https://mcp.trainheroic-unofficial.com/mcp
+   ```
+
+3. Sign in with your TrainHeroic email and password on the connector’s sign-in page. Start a chat and try one of the prompts below.
+
+### Claude Code
+
+Run this in your terminal:
+
+```bash
+claude mcp add trainheroic --transport http https://mcp.trainheroic-unofficial.com/mcp
+```
+
+Open Claude Code, try one of the prompts below, and complete the TrainHeroic sign-in when prompted.
+
+### Other agents
+
+If your agent supports remote MCP servers with HTTP and OAuth, add `https://mcp.trainheroic-unofficial.com/mcp` as a server URL and follow its sign-in prompts. See the [MCP setup guide](https://trainheroic-unofficial.com/developers/mcp) for example configuration.
 
 ## What you can do
 
-| Account     | Capabilities                                                                                                    |
-| ----------- | --------------------------------------------------------------------------------------------------------------- |
-| **Coach**   | Build and publish workouts · manage athletes, teams, and programs · read analytics · send messages              |
-| **Athlete** | Review training history · track PRs and progress on a lift over time · see what's programmed · export your data |
+Start with a read-only question to check the connection:
 
-A coach account also carries athlete scope, so it can reach its own training data through the athlete tools.
+- **Athlete:** “What’s my next scheduled TrainHeroic workout? Show me the date and exercises.”
+- **Coach:** “Which athletes on my TrainHeroic roster haven’t trained in the last seven days?”
+
+Ask follow-up questions about lift history, PRs, or team programming. Coaches can also preview, draft, and publish workouts, and coach accounts can access their own training history. Publishing workouts, sending messages, deleting data, and logging athlete-facing results require confirmation.
+
+[See all capabilities](https://trainheroic-unofficial.com/capabilities) · [Get help](https://trainheroic-unofficial.com/support) · [Privacy](https://trainheroic-unofficial.com/privacy)
 
 ## Skill
 
-The recommended path for Claude Code. Install it with one command:
+The Claude Code skill is an alternative that uses the local CLI. Install it with:
 
 ```bash
 npx skills add alandotcom/trainheroic-unofficial
 ```
 
-Set your credentials in the environment:
-
-```bash
-export TRAINHEROIC_EMAIL=coach@example.com
-export TRAINHEROIC_PASSWORD=yourpassword
-```
-
-Then type `/trainheroic-unofficial` in a Claude Code session to activate it. The skill installs the CLI it runs on the first time you use it.
+Follow the [skill setup guide](https://trainheroic-unofficial.com/developers/skill) to set your credentials, then type `/trainheroic-unofficial` in Claude Code.
 
 ## MCP server
 
-Connect a hosted server (OAuth login, runs in the cloud) or a local one (runs on your machine, credentials from your environment).
-
-The hosted URL is:
-
-```
-https://mcp.trainheroic-unofficial.com/mcp
-```
-
-The tools the hosted server exposes depend on the account you log in with: a coach account gets the coaching tools **and** its own athlete training tools; an athlete account gets the athlete tools. (For the local servers below, pick by account: a coach runs the **coach** server, which already includes the athlete tools; the **athlete** server is for athlete-only accounts.)
-
-Two extra paths expose a single tool set, for when you keep separate accounts or want a connection scoped to one role: `https://mcp.trainheroic-unofficial.com/mcp/coach` (coaching tools only) and `.../mcp/athlete` (athlete training tools only). Same login; the coach path is empty for an athlete account.
-
-Every hosted connection also gets a **report a bug / send feedback** tool: ask the assistant to report a problem and it files the report (with your session and the last few tool calls attached) for the maintainers.
-
-<details open>
-<summary><b>Claude.ai</b></summary>
-
-<br>
-
-Open [Settings → Connectors → Add custom connector](https://claude.ai/customize/connectors?modal=add-custom-connector), paste the hosted URL above, and authenticate with your TrainHeroic email and password when prompted.
-
-</details>
-
-<details>
-<summary><b>Claude Code</b></summary>
-
-<br>
-
-**Hosted**
-
-```bash
-claude mcp add trainheroic --transport http \
-  https://mcp.trainheroic-unofficial.com/mcp
-```
-
-**Local: coach** (full coaching surface, plus your own athlete training)
-
-```bash
-claude mcp add trainheroic \
-  -e TRAINHEROIC_EMAIL=coach@example.com \
-  -e TRAINHEROIC_PASSWORD=yourpassword \
-  -- npx -y @trainheroic-unofficial/coach-mcp
-```
-
-**Local: athlete** (history, workouts, PRs, working maxes)
-
-```bash
-claude mcp add trainheroic-athlete \
-  -e TRAINHEROIC_EMAIL=athlete@example.com \
-  -e TRAINHEROIC_PASSWORD=yourpassword \
-  -- npx -y @trainheroic-unofficial/athlete-mcp
-```
-
-</details>
-
-<details>
-<summary><b>Claude Desktop and other stdio clients</b></summary>
-
-<br>
-
-Add this to your `.mcp.json` (or the client's MCP config):
-
-```jsonc
-{
-  "mcpServers": {
-    "trainheroic": {
-      "command": "npx",
-      "args": ["-y", "@trainheroic-unofficial/coach-mcp"],
-      "env": {
-        "TRAINHEROIC_EMAIL": "coach@example.com",
-        "TRAINHEROIC_PASSWORD": "yourpassword",
-      },
-    },
-  },
-}
-```
-
-For the athlete server, swap the package name to `@trainheroic-unofficial/athlete-mcp` and use your athlete credentials.
-
-</details>
+Use the default hosted URL for both roles. To limit a hosted connection to one set of tools, use the [coach-only or athlete-only endpoint](https://trainheroic-unofficial.com/developers/mcp#role-aware-tools). If you prefer to keep your credentials on your own machine, follow the [local MCP server guide](https://trainheroic-unofficial.com/developers/mcp/local).
 
 ## CLI
 
-A command-line tool (installed as a global npm package) for scripting and automation:
+For scripts and automation, install the CLI and set `TRAINHEROIC_EMAIL` and `TRAINHEROIC_PASSWORD` as shown in the [CLI setup guide](https://trainheroic-unofficial.com/developers/cli). Keep credentials out of shell history.
 
 ```bash
 npm install -g @trainheroic-unofficial/cli
-export TRAINHEROIC_EMAIL=coach@example.com TRAINHEROIC_PASSWORD=yourpassword
 
 trainheroic whoami            # confirm auth (shared)
 trainheroic coach athletes    # coach: list your roster
@@ -148,16 +72,16 @@ trainheroic help
 
 ## Packages
 
-| Package                                                       | Description                                                        |
-| ------------------------------------------------------------- | ------------------------------------------------------------------ |
-| [`@trainheroic-unofficial/dto`](packages/dto)                 | zod schemas and types, the source of truth for API shapes          |
-| [`@trainheroic-unofficial/js`](packages/js)                   | the runtime-agnostic SDK (client, auth, encoder, exercise library) |
-| [`@trainheroic-unofficial/core`](packages/core)               | the shared MCP tool layer, reused by every server                  |
-| [`@trainheroic-unofficial/coach-mcp`](packages/coach-mcp)     | local stdio MCP server for a coach                                 |
-| [`@trainheroic-unofficial/athlete-mcp`](packages/athlete-mcp) | local stdio MCP server for an athlete                              |
-| [`@trainheroic-unofficial/cloudflare`](packages/cloudflare)   | the hosted multi-tenant Worker (OAuth + D1)                        |
-| [`@trainheroic-unofficial/cli`](packages/cli)                 | the command-line tool                                              |
-| [`@trainheroic-unofficial/website`](packages/website)         | documentation site (Claude.ai setup, skill, SDK, MCP reference)    |
+| Package                                                                            | Description                   | Source                         |
+| ---------------------------------------------------------------------------------- | ----------------------------- | ------------------------------ |
+| [`dto`](https://www.npmjs.com/package/@trainheroic-unofficial/dto)                 | API schemas and types         | [Source](packages/dto)         |
+| [`js`](https://www.npmjs.com/package/@trainheroic-unofficial/js)                   | TypeScript SDK                | [Source](packages/js)          |
+| [`core`](https://www.npmjs.com/package/@trainheroic-unofficial/core)               | Shared MCP tools              | [Source](packages/core)        |
+| [`coach-mcp`](https://www.npmjs.com/package/@trainheroic-unofficial/coach-mcp)     | Local MCP server for coaches  | [Source](packages/coach-mcp)   |
+| [`athlete-mcp`](https://www.npmjs.com/package/@trainheroic-unofficial/athlete-mcp) | Local MCP server for athletes | [Source](packages/athlete-mcp) |
+| [`cli`](https://www.npmjs.com/package/@trainheroic-unofficial/cli)                 | Command-line tool             | [Source](packages/cli)         |
+| `cloudflare`                                                                       | Hosted MCP server             | [Source](packages/cloudflare)  |
+| `website`                                                                          | Documentation site            | [Source](packages/website)     |
 
 ## Documentation site
 
