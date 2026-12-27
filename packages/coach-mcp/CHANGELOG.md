@@ -1,5 +1,13 @@
 # @trainheroic-unofficial/coach-mcp
 
+## 4.3.6
+
+### Patch Changes
+
+- Updated dependencies [f91dfad]
+  - @trainheroic-unofficial/core@4.3.6
+  - @trainheroic-unofficial/js@4.3.6
+
 ## 4.3.5
 
 ### Patch Changes

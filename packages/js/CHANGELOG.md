@@ -1,5 +1,13 @@
 # @trainheroic-unofficial/js
 
+## 4.3.6
+
+### Patch Changes
+
+- f91dfad: Add a read-only workout preview for coaches and track preview use, build outcomes, and failure stages in the hosted MCP. A saved draft with a failed read-back now gives the coach the IDs needed to retry the read instead of creating another draft.
+- Updated dependencies [f91dfad]
+  - @trainheroic-unofficial/dto@4.3.6
+
 ## 4.3.5
 
 ### Patch Changes
